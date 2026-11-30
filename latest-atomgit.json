@@ -1,15 +1,15 @@
 {
-  "version": "0.9.13",
-  "notes": "## 版本 0.9.13（2026-11-24 optimizerDuck 借鉴与设置界面收口）\n\n> 本版落地 optimizerDuck 借鉴方案：优化回执三态化、账本不可确认保留灰态、用户体验细节按真机反馈收口；不做远端资产变更以外的产品口径调整。\n\n① **优化回执增加稳定机器原因码与净变更语义**：`optimizer_run` 早退、执行、还原各分支统一带 `reasonCode`，前端按原因码与 `netChanged` 选 toast，避免把“已满足 / 部分写入 / 无法验证”混成普通失败或绿色成功。\n\n② **服务复合写失败可补偿**：停服与改启动类型只有在前后读证据成立时才记作已落地，失败回执带 LIFO 补偿清单，摘要落入现有 `optimization-state.json`，不新建第二套补偿账本。\n\n③ **状态账本损坏不再伪装成没执行过**：读失败或骨架缺失时回执带 `stateUncertain` / `appliedIdsUnknown`，界面保留灰态并提示不可确认，避免用户重复执行已改过的项。\n\n④ **账外核对整条退役**：删除按钮、前端弹窗、后端命令、清单登记、门禁特例与文档引用；保留用户可见面清爽，不留下无人调用的通道。\n\n⑤ **设置与优化页按真机反馈调整**：三态文案区分、并排设置块、导入背景图片文案与按钮、系统信息折叠箭头、优化页按钮布局与标题徽章位置、标题栏三按钮尺寸与悬停底色均按目检收口；自绘弹窗不再复用壁纸。\n\n本版验证：全量 Node 门禁 74/74 通过；`cargo check --all-targets` 与 `cargo test` 全绿；CDP 对按钮布局、设置并排、弹窗背景、优化计数与默认动效逐项读取计算样式确认。远端发布资产、tag 与双线清单以发版收口实际结果为准。",
-  "pub_date": "2026-11-23T21:43:59Z",
-  "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.13/attach_files/Trim_0.9.13_x64-setup.exe/download",
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEpLSWdjaUlMRTB1YlJFbFhDRHBoSWFrY1BNSXNjSjVRcVhTYkdzK05McG5RMHZqOTJ2V2d0ZDNSTGlJTDJVUUVvSjhHL2Z3Q3hVT1VoOU5ER0x2N1EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NDcwMDY0CWZpbGU6VHJpbV8wLjkuMTNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xMwoyNGNqSW9lL1RUb1RVMnhzYkdHSkYxemRHcEcrTGlnY2Z4eDBwL2V5dEh4cnlYV2J3NHc2VWdPNHcxSjl2RXZ2ZlZ3Z3lqeXZOT0NkUEV2SmI2K0VDQT09Cg==",
-  "sha256": "c8a1def4c03df01a90f65d99ba2d3c030ae340a791a66a6d87f042a8da1dd000",
+  "version": "0.9.14",
+  "notes": "## 版本 0.9.14（2026-12-01 全仓审查 v3 修复收口）\n\n> 本版只修全仓审查 v3 的 26 条裁定中的门禁假绿、同域未同步、保真链与回执诚实度；不做产品口径调整。\n\n① **门禁自证补全**：回执三态、通道别名/动态派发、二跳删除表、跨窗快照表、PS 启动项、U7 历史豁免与 R2 自检全部补上“清空/注释洗白/重复登记必须判红”的地板与正控；修掉聚合器把子门禁自报 ✗ 当绿的问题。\n\n② **卸载残留删值不再误杀**：`reg_value` 的父键复检从“位于禁删子树下即拒”收窄为“父键本身是禁删容器或其祖先才拒”，MuiCache、防火墙规则、BAM 三类固定反查恢复可删；补三条判红用例。\n\n③ **同域已修未同步**：实时网速页复用同域 `oper_status_text` 的 7 档常量映射；顽固软件专杀改为单句柄查询+终止，失败回执带 PID/进程名/win32 码；回收站守卫改用无损 `&str`，含孤立代理项的路径 fail-closed。\n\n④ **注册表保真链**：REG_MULTI_SZ 畸形终止符/奇数字节不再静默归一，启动项备份一律保留原始字节 Base64 并标记降级；shellnew 的 Classes 读写改为原始 UTF-16 码元，空元素与孤立代理项不再被 lossy 改写。\n\n⑤ **回执与前端分派**：AI 简介/文件清理扫描增加 `state` 三态，卸载页补第三个消费点；updater 错误路径清签名/保存回执；intro 缓存随数据源复位；窗口扫描回执带 `malformedLines` 与 `incomplete`。\n\n⑥ **测试与文档**：测试夹具裸 `reg`/`icacls`/`mklink` 走带超时底座，修掉 mklink 被执行两次导致用例误跳过；注释里写死的服务数/通道数改为取数命令；`--out` 越界写入改为中文拒绝。\n\n> 本版未做的真机验证（如实标注）：多网卡 Up/Down/Testing/Dormant/LowerLayerDown 文案、PID 复用竞态、环境变量含孤立代理项、畸形 MULTI_SZ 的 HKCU scratch 全链路、还原 copy 失败注入、UI 首帧失败→成功、非良构 UTF-16 的 Classes 键开关。",
+  "pub_date": "2026-11-30T18:52:57Z",
+  "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.14/attach_files/Trim_0.9.14_x64-setup.exe/download",
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEN4M0NEMzVQM05YaDBBdGhOYlFIUVVjcGlXcXJMZmx0SHhZdS9tTGxoU2NaVUNkcktZcnRrNk9DeDc3bGlWejkydDRSbGVscHFFNTBhdy9YNFlXOHdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY0NDUwCWZpbGU6VHJpbV8wLjkuMTRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNApaWkQvMkduenZEV1dkRUR2ZWpURThCNGwrbG1hdzVMSitiOWNSMGVsV2d2czU4eTlIWnZGMU5iZnZKTXE5Q3Z0RlFMOHBITHd3SW5COWh4VlhLdStBdz09Cg==",
+  "sha256": "c8d5b6d94bd20d23b50fc4c3c41cada42023e247db54e2bdbbd7fe9aa05ed04d",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.13/attach_files/Trim_0.9.13_x64-setup.exe/download",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEpLSWdjaUlMRTB1YlJFbFhDRHBoSWFrY1BNSXNjSjVRcVhTYkdzK05McG5RMHZqOTJ2V2d0ZDNSTGlJTDJVUUVvSjhHL2Z3Q3hVT1VoOU5ER0x2N1EwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NDcwMDY0CWZpbGU6VHJpbV8wLjkuMTNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xMwoyNGNqSW9lL1RUb1RVMnhzYkdHSkYxemRHcEcrTGlnY2Z4eDBwL2V5dEh4cnlYV2J3NHc2VWdPNHcxSjl2RXZ2ZlZ3Z3lqeXZOT0NkUEV2SmI2K0VDQT09Cg==",
-      "sha256": "c8a1def4c03df01a90f65d99ba2d3c030ae340a791a66a6d87f042a8da1dd000"
+      "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.14/attach_files/Trim_0.9.14_x64-setup.exe/download",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEN4M0NEMzVQM05YaDBBdGhOYlFIUVVjcGlXcXJMZmx0SHhZdS9tTGxoU2NaVUNkcktZcnRrNk9DeDc3bGlWejkydDRSbGVscHFFNTBhdy9YNFlXOHdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY0NDUwCWZpbGU6VHJpbV8wLjkuMTRfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNApaWkQvMkduenZEV1dkRUR2ZWpURThCNGwrbG1hdzVMSitiOWNSMGVsV2d2czU4eTlIWnZGMU5iZnZKTXE5Q3Z0RlFMOHBITHd3SW5COWh4VlhLdStBdz09Cg==",
+      "sha256": "c8d5b6d94bd20d23b50fc4c3c41cada42023e247db54e2bdbbd7fe9aa05ed04d"
     }
   }
 }
