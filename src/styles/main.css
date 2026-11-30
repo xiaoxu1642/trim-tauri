@@ -507,24 +507,44 @@ body {
 .sidebar.collapsed {
   width: 56px;
 }
-.sidebar.collapsed .nav-item span,
+/* 折叠态标签用「宽度收拢 + 透明度」而不是 display:none：display 硬切会让文字在
+   岛宽过渡期间先消失（空岛再滑），且 span 被移出无障碍树后导航按钮没有
+   可访问名（按钮上无 aria-label）。裁到零宽保留文本节点，读屏仍能读出按钮名。 */
+.sidebar.collapsed .nav-item > span:not(.nav-icon),
 .sidebar.collapsed .nav-section-title,
+.sidebar.collapsed .sidebar-footer .sidebar-settings-btn span {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.sidebar.collapsed .nav-item {
+  /* 折叠态岛内可用宽由 .nav-section 的内边距决定：图标两侧各留本件内边距即居中；
+     内边距用过渡收拢，不要改 justify-content（那个不可过渡，首帧会跳）。 */
+  padding: 8px;
+  gap: 0;
+}
 .sidebar.collapsed .nav-parent-toggle {
   display: none;
 }
-.sidebar.collapsed .nav-item {
-  justify-content: center;
-  padding: 8px;
-}
+/* 子菜单收进折叠态：沿用自身 max-height 过渡，再用 visibility 延迟一档退出 Tab 序列 */
 .sidebar.collapsed .nav-submenu {
-  display: none;
-}
-.sidebar.collapsed .sidebar-footer .sidebar-settings-btn span {
-  display: none;
+  max-height: 0 !important;
+  margin: 0 4px;
+  padding: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    max-height var(--duration-base) var(--ease-emphasized),
+    margin var(--duration-base) var(--ease-emphasized),
+    padding var(--duration-base) var(--ease-emphasized),
+    opacity var(--duration-fast) var(--ease-standard),
+    visibility 0s linear var(--duration-base);
 }
 .sidebar.collapsed .sidebar-footer .sidebar-settings-btn {
   justify-content: center;
   padding: 8px;
+  gap: 0;
 }
 
 /* 侧边栏折叠（批次：悬浮岛侧边栏 B 档）——收起为 56px 窄岛，仅通过切换按钮
@@ -635,8 +655,22 @@ body {
   cursor: pointer;
   /* v3.5.1 动效审查 M4：侧栏主导航是最频繁的按压目标之一，此前只有 hover/选中态，
      而同库 .nav-subitem 反而有 :active（:774），反馈层级倒置。此处补齐。 */
-  transition: background var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-emphasized);
+  /* 折叠批次：padding/gap 与标签收拢同节奏（见上方 .sidebar.collapsed 段）。 */
+  transition: background var(--duration-fast) var(--ease-standard), transform var(--duration-fast) var(--ease-emphasized),
+              padding var(--duration-base) var(--ease-emphasized), gap var(--duration-base) var(--ease-emphasized);
   text-align: left;
+}
+/* 标签基态：给 max-width 一个可插值的上限，折叠时才能与岛宽一起收拢（见 .sidebar.collapsed 段） */
+.nav-item > span:not(.nav-icon),
+.nav-section-title,
+.sidebar-footer .sidebar-settings-btn span {
+  max-width: 180px;
+  opacity: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width var(--duration-base) var(--ease-emphasized),
+    opacity var(--duration-fast) var(--ease-standard);
 }
 .nav-item:hover {
   background: var(--bg-card);
@@ -844,8 +878,10 @@ body {
    animation-name 变化会令其重播闪烁）、.page-header 豁免错峰；错峰步长/档位较提案收紧
    ——提案值下子项最多的页面（cleanup）最后一档在摘类时仅约六成透明度，可见跳变。 */
 .page.is-entering > :not(.page-header) {
-  animation: pageEnterChild var(--dur-3) var(--ease-expo) both;
-  animation-delay: calc(var(--i, 0) * 40ms);
+  /* 切页是最频繁的导航动作：预算压到 4 档错峰 + --dur-2 落定，
+     正文最长空白等待降为一档延迟（原为 6 档 + --dur-3）。 */
+  animation: pageEnterChild var(--dur-2) var(--ease-expo) both;
+  animation-delay: calc(var(--i, 0) * 30ms);
 }
 @keyframes pageEnterChild {
   from { opacity: 0; transform: translateY(8px); }

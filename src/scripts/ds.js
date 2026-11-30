@@ -590,8 +590,8 @@
   //
   // 降级：RM 下不挂任何动画（不靠「时长 0」糊过去——冻结帧会让条目停在 from 态的位移上）。
   const SLIDE_STEP_MS = 50;
-  // 尾部封顶：再往后延迟会排到十几秒，用户会以为页面卡死（实际值见本行下方的常量声明）。
-  const SLIDE_CAP = 24;
+  // 尾部封顶：再往后延迟会排到十几秒，用户会以为页面卡死；档位压到个位数，最迟一档仍在半秒内起播。
+  const SLIDE_CAP = 8;
 
   // 动画结束后摘类：参考代码用 `both`，末帧 `transform: translateX(0)` 会一直挂住，
   // 把 .row-card:hover 的 translateY(-4px) 压死（列表项悬停不再上浮）。摘类后元素回到
@@ -619,14 +619,20 @@
       host.dataset.dsSlid = '1';
       return;
     }
-    nodes.forEach((n, i) => {
+    // 摘类整组做，只支付一次回流：逐项读 offsetWidth 是写后读，每条都要把上一条的
+    // 类变更布局掉（长列表实测：整页同步布局近百毫秒）。首渲染没有旧类，一次都不用读。
+    let hadSlide = false;
+    for (const n of nodes) {
       clearSlideOnEnd(n);
+      if (n.classList.contains('ds-slide-in')) hadSlide = true;
       n.classList.remove('ds-slide-in');
-      // 强制回流：同一节点在 force 重播时，先摘类再挂类才真正重启关键帧
-      void n.offsetWidth;
+    }
+    if (hadSlide) void host.offsetWidth;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
       n.style.animationDelay = (i < SLIDE_CAP ? i * SLIDE_STEP_MS : SLIDE_CAP * SLIDE_STEP_MS) + 'ms';
       n.classList.add('ds-slide-in');
-    });
+    }
     host.dataset.dsSlid = '1';
   }
   ds.slideInList = slideInList;

@@ -444,14 +444,15 @@
       // 见 main.css 切页编排段）；新页内容错峰入场。
       if (next && prev && prev !== next) {
         next.classList.add('is-entering');
-        // --i 错峰序号：上限 6 与 main.css 步长相配，摘类须晚于最后一档动画收尾。
+        // --i 错峰序号：上限 4 档、步长与 main.css 相配（最迟 4 档延迟后起播）；
+        // 摘类须晚于最后一档动画收尾（4 档延迟 + --dur-2），留一档余量。
         Array.prototype.forEach.call(next.children, (child, i) => {
-          child.style.setProperty('--i', Math.min(i, 6));
+          child.style.setProperty('--i', Math.min(i, 4));
         });
         clearTimeout(pageEnterTimer);
         pageEnterTimer = setTimeout(() => {
           if (next.classList.contains('active')) next.classList.remove('is-entering');
-        }, 670);
+        }, 420);
       }
     };
     applyActivePage(pageName);
