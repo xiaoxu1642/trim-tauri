@@ -118,6 +118,7 @@ node tools/check-gate-roster.mjs --run --jobs=1        # serial (same verdicts, 
 ## 7. Pre-PR Review Gate and Release Gate
 **No diff ships unreviewed; no release without an explicit instruction.**
 
+- **Trigger word**: when 小旭 says「发版 x.y.z」, treat it as explicit authorization for the full closure — release per the vault manual, commit/push to both remotes, create the Release on both lines, replace the local runtime (`build-release\Trim.exe`), `srclight reindex`, vault write-back, and baseline recompute — and run it end to end without step-by-step confirmation.
 - Before push / PR: check related issues, open PRs, and recent changes for duplication — explain the duplication first and do not open a duplicate PR; do not open a PR for a one-off typo, pure formatting, or cleanup with no substance; the submitter must be able to explain every changed line, and the PR description must state AI involvement, the duplication check, and the test commands with results.
 - **Before a release**:
   1. Check the task list: if work is still pending → **remind the user first** and wait for the call; do not enter the release flow directly.
