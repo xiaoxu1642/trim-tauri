@@ -480,11 +480,11 @@ const MIN_CASES = 24;
 
 // ---------- P2/C-W1+C-W2：A1-L01/L02 / A2-L01/L02 / F4a1-L15 / F4b-L02/L07 / F4b-M03 / F3-L15 / F4c-L17 ----------
 {
-  const appSrc = read('src/scripts/app.js') || '';
-  const optSrc = read('src/scripts/optimizer.js') || '';
-  const cleanSrc = read('src/scripts/cleanup.js') || '';
-  const rtSrc = read('src/scripts/realtime.js') || '';
-  const updSrc = read('src/scripts/updater-ui.js') || '';
+  const appSrc = readClean('src/scripts/app.js') || '';
+  const optSrc = readClean('src/scripts/optimizer.js') || '';
+  const cleanSrc = readClean('src/scripts/cleanup.js') || '';
+  const rtSrc = readClean('src/scripts/realtime.js') || '';
+  const updSrc = readClean('src/scripts/updater-ui.js') || '';
 
   // A1-L01：保存失败与「不适用」分开，savedTo:null 必须清掉旧路径
   {
@@ -588,7 +588,7 @@ const MIN_CASES = 24;
 
   // F3-L17：子窗提示同文案不得叠一条，且旧定时器只清对应 token
   {
-    const subToastSrc = read('src/scripts/sub-toast.js') || '';
+    const subToastSrc = readClean('src/scripts/sub-toast.js') || '';
       const factory = (text) => new Function('document', text + '; return { stack: stack, clear: clear };')({
         createElement: (tag) => ({
           tagName: tag,
@@ -773,7 +773,7 @@ const MIN_CASES = 24;
 
   // F4a1-L17：卸载页每次进入重新枚举
   {
-    const unSrc = read('src/scripts/uninstall.js') || '';
+    const unSrc = readClean('src/scripts/uninstall.js') || '';
     const switchBlock = funcBlock(blankNonCode(appSrc, 'js', { keepStrings: true }), 'switchPageInner') || '';
     const judge = (sw, un) => /pageName === 'uninstall'/.test(sw)
       && /window\.uninstall\?\.refresh\?\.\(\)/.test(sw)
@@ -782,7 +782,8 @@ const MIN_CASES = 24;
     const goodUn = 'window.uninstall = { init, refresh: loadApps };';
     const badSw = "if (pageName === 'uninstall') initModuleByName('uninstall');";
     const badUn = 'window.uninstall = { init };';
-    if (!judge(goodSw, goodUn) || judge(badSw, badUn)) {
+    const commentUn = blankNonCode('// window.uninstall = { init, refresh: loadApps };', 'js', { keepStrings: true });
+    if (!judge(goodSw, goodUn) || judge(badSw, badUn) || judge(goodSw, commentUn)) {
       g.fail('F4a1-L17 正向对照失败：卸载页进页钩子判定器失真');
     }
     const ok = judge(switchBlock, unSrc);

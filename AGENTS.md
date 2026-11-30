@@ -1,6 +1,6 @@
 # AGENTS.md — Trim (Tauri) Agent Collaboration Constraints (tracked in-repo since 2026-10-24)
 
-> 改代码前先看 `.birdview/architecture.html` 和 `.birdview/architecture.json`。
+> 改代码前先看 [$archify](C:/Users/Administrator/.zcode/skills/archify/SKILL.md) 架构图 `.archify/architecture-trim-20261122-163000/trim-architecture.html`（源 candidate.json 同目录）。
 
 > This file holds only three things: **behavior discipline, non-negotiable red lines, and where to look**.
 > Long-term maintenance details live in the Obsidian vault folder `trim-tauri/` (vault library `ob doucument`, a local knowledge base — paths below it are vault-relative, not repository-relative):

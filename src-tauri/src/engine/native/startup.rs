@@ -1578,16 +1578,25 @@ unsafe fn toggle_registry_item(item: &Value, enable: bool, records: &mut Vec<Val
             let b64 = rec.get("valueDataB64").and_then(|v| v.as_str()).unwrap_or("");
             base64_decode(b64).unwrap_or_default()
         } else if kind_str == "MultiString" {
-            let arr = rec.get("valueDataArray").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-            let mut bytes = Vec::new();
-            for s in arr {
-                let text = s.as_str().unwrap_or("");
-                let wide: Vec<u16> = text.encode_utf16().collect();
-                for w in &wide { bytes.extend_from_slice(&w.to_le_bytes()); }
-                bytes.extend_from_slice(&[0, 0]);
+            let b64 = rec.get("valueDataB64").and_then(|v| v.as_str()).unwrap_or("");
+            let raw_backup = rec.get("backupDegraded").and_then(Value::as_bool).unwrap_or(false);
+            if raw_backup && b64.is_empty() {
+                return Err("MultiString 降级备份缺少原始字节".into());
             }
-            bytes.extend_from_slice(&[0, 0]);
-            bytes
+            if raw_backup || !b64.is_empty() {
+                base64_decode(b64).ok_or("MultiString 备份原始字节无法解码")?
+            } else {
+                let arr = rec.get("valueDataArray").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                let mut bytes = Vec::new();
+                for s in arr {
+                    let text = s.as_str().unwrap_or("");
+                    let wide: Vec<u16> = text.encode_utf16().collect();
+                    for w in &wide { bytes.extend_from_slice(&w.to_le_bytes()); }
+                    bytes.extend_from_slice(&[0, 0]);
+                }
+                bytes.extend_from_slice(&[0, 0]);
+                bytes
+            }
         } else if kind_str == "DWord" || kind_str == "QWord" {
             let val = rec.get("valueData").and_then(|v| v.as_str()).and_then(|s| s.parse::<i64>().ok()).unwrap_or(0);
             if kind_str == "DWord" { (val as u32).to_le_bytes().to_vec() } else { val.to_le_bytes().to_vec() }
@@ -1637,6 +1646,7 @@ unsafe fn toggle_registry_item(item: &Value, enable: bool, records: &mut Vec<Val
                     REG_EXPAND_SZ => "ExpandString", REG_DWORD => "DWord", REG_QWORD => "QWord",
                     REG_BINARY => "Binary", REG_MULTI_SZ => "MultiString", _ => "String",
                 };
+                let mut backup_degraded = false;
                 let (v_data, v_b64, v_arr) = if kind == REG_BINARY {
                     (String::new(), base64_encode(&data), Value::Array(vec![]))
                 } else if kind == REG_MULTI_SZ {
@@ -1644,15 +1654,11 @@ unsafe fn toggle_registry_item(item: &Value, enable: bool, records: &mut Vec<Val
                     // 旧写法 `.filter(|s| !s.is_empty())` 会把含空元素的值解成另一个值，
                     // 写回即被改写成不同值而回执「已还原」。直接消费 registry.rs 的保真
                     // 解码（flatten=false），按 NUL 逐元素拆分，空元素逐项保留；
-                    // 严格解码失败（畸形 UTF-16）时退回 lossy 但不丢空元素，避免备份丢值。
-                    let parts: Vec<String> = match decode_reg_value_bytes(REG_MULTI_SZ, &data, false) {
-                        Some((_, joined)) => joined.split('\0').map(|s| s.to_string()).collect(),
-                        None => {
-                            let wide: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-                            wide.split(|&c| c == 0).map(|s| String::from_utf16_lossy(s)).collect()
-                        }
-                    };
-                    (String::new(), String::new(), Value::Array(parts.into_iter().map(|s| json!(s)).collect()))
+                    // 严格解码失败（畸形 UTF-16 / 缺双 NUL）时不再退回 lossy：把原始
+                    // 字节按 Base64 留住，并标记 backupDegraded，还原时按原始字节写回。
+                    let (b64, arr, backup_raw) = multi_sz_backup_payload(&data);
+                    backup_degraded = backup_raw;
+                    (String::new(), b64, arr)
                 } else if kind == REG_DWORD || kind == REG_QWORD {
                     // R5a-M08：畸形短值（REG_DWORD < 4 字节 / REG_QWORD < 8 字节）在旧
                     // 固定下标下越界 panic，整批启停中止、台账不落盘。备份必须忠实——
@@ -1676,7 +1682,7 @@ unsafe fn toggle_registry_item(item: &Value, enable: bool, records: &mut Vec<Val
                 if !reg_delete_value(hive, &subkey, value_name) {
                     return Err(if is_run_once { "删除 RunOnce 值失败".into() } else { why.clone() });
                 }
-                let rec = json!({
+                let mut rec = json!({
                     "id": id, "name": item.get("name"), "command": v_data,
                     "source": "registry",
                     // K04：台账行的 hive/scope 写**解析出的真实值**（对账用）。
@@ -1691,6 +1697,9 @@ unsafe fn toggle_registry_item(item: &Value, enable: bool, records: &mut Vec<Val
                     "scope": if hive == HKEY_LOCAL_MACHINE { "HKLM" } else { "HKCU" },
                     "publisher": item.get("publisher"), "resolvedPath": item.get("resolvedPath"),
                 });
+                if backup_degraded {
+                    rec["backupDegraded"] = json!(true);
+                }
                 records.retain(|r| r.get("id").and_then(|v| v.as_str()) != Some(id));
                 records.push(rec);
                 Ok(ToggleOutcome::Changed(if is_run_once {
@@ -1905,6 +1914,21 @@ fn base64_decode(s: &str) -> Option<Vec<u8>> {
         if valid > 3 { result.push(n as u8); }
     }
     Some(result)
+}
+
+/// MultiString 备份载荷：总是保留原始字节 Base64，数组只作可读投影。
+fn multi_sz_backup_payload(data: &[u8]) -> (String, Value, bool) {
+    let parts: Vec<String> = match decode_reg_value_bytes(REG_MULTI_SZ, data, false) {
+        Some((_, joined)) => joined.split('\0').map(|s| s.to_string()).collect(),
+        None => Vec::new(),
+    };
+    let degraded = parts.is_empty() && !data.is_empty();
+    let arr = if degraded {
+        Value::Array(vec![])
+    } else {
+        Value::Array(parts.into_iter().map(|s| json!(s)).collect())
+    };
+    (base64_encode(data), arr, degraded)
 }
 
 
@@ -3490,5 +3514,26 @@ mod r5d_ledger_and_task_tests {
             RegDeleteValueOutcome::AccessDenied,
             "5 必须记 access_denied"
         );
+    }
+}
+
+#[cfg(test)]
+mod multi_sz_backup_tests {
+    use super::*;
+
+    /// R5c-MULTISZ-01/A6-M02：无法严格解码的 MultiString 必须保留原字节并标记降级，
+    /// 不能把 lossy 字符串写进备份。
+    #[test]
+    fn multi_sz_backup_keeps_raw_bytes_when_decode_fails() {
+        let malformed = [0x61, 0, 0, 0, 0x62, 0];
+        let (b64, arr, degraded) = multi_sz_backup_payload(&malformed);
+        assert!(degraded, "缺双 NUL 的 MULTI_SZ 必须标记 backupDegraded");
+        assert_eq!(arr, Value::Array(vec![]), "降级载荷不得伪造 lossy 数组");
+        assert_eq!(base64_decode(&b64), Some(malformed.to_vec()), "原始字节必须可恢复");
+
+        let valid = [0x61, 0, 0, 0, 0, 0];
+        let (_, arr, degraded) = multi_sz_backup_payload(&valid);
+        assert!(!degraded, "合法 MULTI_SZ 不应标记降级");
+        assert_eq!(arr, json!(["a"]));
     }
 }

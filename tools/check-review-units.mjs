@@ -202,7 +202,7 @@ export function detectModuleCoverage({ modules, units }) {
 export function extractRepoPaths(text) {
   const out = new Set();
   // 历史叙述行整行豁免：陈述「曾经有过/已删」不是承诺现在存在（与注释腐烂门禁同一口径）
-  const HIST = /(已删|已退役|此前|曾经|历史|旧|原)/;
+  const HIST = /(已删|已退役|此前|曾经|历史|旧版|原来)/;
   const PATH_RE = /((?:src-tauri|native-scanner|tools|src)\/[A-Za-z0-9_.\-/]*[A-Za-z0-9_.])/g;
   const add = (p) => {
     // 通配/前缀形状（`tools/check-*.mjs` 会截成 `tools/check-`）不是坐标，跳过
@@ -449,7 +449,7 @@ const POSITIVE_CONTROLS = [
       const paths = extractRepoPaths(
         '见 `tools/ghost.mjs` 与 `src-tauri/src/engine/guard.rs`\n' +
         '（原 `tools/dual-run-batchA.mjs` 已删）\n' +
-        '磁盘 `tools/check-*.mjs` 排期实现');
+        '磁盘 `tools/check-*.mjs` 排期实现；原则上旧格式兼容，见 `tools/legacy-probe.mjs`');
       // T1a-L11：本轮在册的后缀 ID（T1d / N1a / F4a1）也必须抽得出来，
       // 否则 U7 对它们整体失明（旧正则正是如此）。
       const ids = extractUnitIds('单元 R2a / F4c / X0-7 / A5 / R9 / T1d / N1a / F4a1');
@@ -463,7 +463,7 @@ const POSITIVE_CONTROLS = [
       // 围栏代码块里的命令路径必须可见；围栏内的历史叙述仍豁免
       const fencePaths = extractRepoPaths('```powershell\nnode tools/ghost.mjs --run\n```');
       const fenceHist = extractRepoPaths('```\n# 原 tools/old.mjs 已删\n```');
-      return paths.length === 2 && paths.includes('tools/ghost.mjs')
+      return paths.length === 3 && paths.includes('tools/ghost.mjs') && paths.includes('tools/legacy-probe.mjs')
         && !paths.some((p) => p.includes('dual-run') || p.includes('*'))
         && isKnownUnitId('R2a', known) && isKnownUnitId('R6', known) === true
         && isKnownUnitId('F4', known) === true && !isKnownUnitId('R9', known)

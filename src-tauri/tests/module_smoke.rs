@@ -2302,7 +2302,8 @@ fn startup_toggle_registry_probe_disable_and_enable() {
     }
     let _cleanup = ProbeCleanup;
 
-    let st = std::process::Command::new("reg")
+    let mut command = std::process::Command::new("reg");
+    command
         .args([
             "add",
             &format!(r"HKCU\{RUN_KEY}"),
@@ -2313,10 +2314,12 @@ fn startup_toggle_registry_probe_disable_and_enable() {
             "/d",
             r"C:\Windows\System32\notepad.exe",
             "/f",
-        ])
-        .status()
-        .expect("reg.exe 可执行");
-    assert!(st.success(), "建探针 Run 值失败（下面两条断言无意义）");
+        ]);
+    let st = common::run_cmd(&mut command, common::CMD_TIMEOUT);
+    match st {
+        Ok(o) => assert!(o.status.success(), "建探针 Run 值失败（下面两条断言无意义）"),
+        Err(e) => panic!("reg.exe 执行失败（启动失败或超时）：{e}"),
+    }
 
     let item = json!({
         "id": format!("reg|HKEY_CURRENT_USER\\{RUN_KEY}|{NAME}"),

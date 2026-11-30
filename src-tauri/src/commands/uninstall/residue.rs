@@ -1347,7 +1347,18 @@ pub(super) fn classify_residue_op_in(kind: &str, target: &str, snap_finding: Opt
             // 形状判据只此一处（`run_keys::reg_value_gate`），执行侧与扫描侧共用同一个函数，
             // §5.16/N6 禁的就是两处各写一份「看起来等价」的判据。
             match super::run_keys::reg_value_gate(target) {
-                super::run_keys::RegValueGate::NotGoverned => {}
+                super::run_keys::RegValueGate::NotGoverned => {
+                    // 第三方键不等于可删：父键本身若是禁删容器（或是其祖先），补一道复核。
+                    // 注意不能按子树判：MuiCache / 防火墙规则的值目标本来就在
+                    // HKCU\SOFTWARE\CLASSES / HKLM\SYSTEM 之下，那是固定反查的合法落点。
+                    if let Some(reason) = protect::reg_value_parent_block_reason(key_part) {
+                        log::write_log(
+                            "warn",
+                            &format!("uninstall_residue_execute 拒绝注册表值父键: {reason}"),
+                        );
+                        return skip(&format!("已拒绝删除：{reason}"));
+                    }
+                }
                 super::run_keys::RegValueGate::Denied(reason) => {
                     log::write_log("warn", &format!("uninstall_residue_execute 拒绝注册表值目标: {reason}"));
                     // 状态只用既有的 skip（渲染层按 ok/fail/skip 三态出中文标签）
@@ -1959,6 +1970,33 @@ mod p2_residue_tests {
         assert!(denied.contains("拒绝访问"), "5 必须点名拒绝访问: {denied}");
         assert!(denied.contains("父键不允许删除子键"), "5 必须说明父键约束: {denied}");
         assert_ne!(denied, reg_delete_failure_text(1018), "5 与 1018 必须可区分");
+    }
+
+    /// R2a-Y01：reg_value 的 NotGoverned 分支只拦「父键本身是禁删容器」，
+    /// 不得按子树误杀固定反查（MuiCache / 防火墙规则）。
+    #[test]
+    fn r2a_reg_value_not_governed_rechecks_parent_deny_list() {
+        let exact_container = r"HKLM\SYSTEM::Probe";
+        match classify_residue_op_in("reg_value", exact_container, None) {
+            OpVerdict::Skip(reason) => {
+                assert!(reason.contains("已拒绝删除"), "必须按 Skip 回执说明拒绝原因: {reason}");
+                assert!(reason.contains("系统级注册表容器"), "必须点名父键是禁删容器: {reason}");
+            }
+            OpVerdict::Ready(_) => panic!("父键就是 HKLM\\SYSTEM 的 reg_value 不得进入 Ready"),
+            OpVerdict::Abort(reason) => panic!("该目标应单项 Skip，不应整批 Abort: {reason}"),
+        }
+
+        let firewall = r"HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules\{ABC-123}::Rule";
+        assert!(
+            matches!(classify_residue_op_in("reg_value", firewall, None), OpVerdict::Ready(_)),
+            "固定反查的防火墙规则值不得被父键复检误杀"
+        );
+
+        let muicache = r"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\Shell\MuiCache::C:\probe.exe.FriendlyAppName";
+        assert!(
+            matches!(classify_residue_op_in("reg_value", muicache, None), OpVerdict::Ready(_)),
+            "固定反查的 MuiCache 值不得被父键复检误杀"
+        );
     }
 
     /// R2a-L04：A 的快照投给 B 必须拒，并提示重新扫描。

@@ -2,8 +2,8 @@
   "_说明": "删除原语调用点棘轮基线：由 `node tools/check-delete-callsites.mjs --write` 现算回填，禁止手抄。顶层 api→file→count 保留棘轮口径，details 记录文件/函数/API/行锚点，meta 记录生成器版本与输入哈希。",
   "meta": {
     "generatorVersion": "p1-04e-v1",
-    "inputHash": "2eac991e66d480e9",
-    "callCount": 417,
+    "inputHash": "3986fc465fddfeb7",
+    "callCount": 419,
     "cleanupCallCount": 93
   },
   "details": [
@@ -2265,6 +2265,18 @@
     },
     {
       "api": "remove_file",
+      "file": "src-tauri/src/engine/restore_pack.rs",
+      "fn": "restore",
+      "anchor": "let _ = std::fs::remove_file(target);"
+    },
+    {
+      "api": "remove_file",
+      "file": "src-tauri/src/engine/restore_pack.rs",
+      "fn": "restore",
+      "anchor": "let _ = std::fs::remove_file(target);"
+    },
+    {
+      "api": "remove_file",
       "file": "src-tauri/src/pwsh/mod.rs",
       "fn": "守卫对已消失的脚本保持静默",
       "anchor": "std::fs::remove_file(&file).unwrap();"
@@ -2544,7 +2556,7 @@
     "src-tauri/src/engine/native/syspanel.rs": 4,
     "src-tauri/src/engine/paths.rs": 1,
     "src-tauri/src/engine/reg_backup.rs": 5,
-    "src-tauri/src/engine/restore_pack.rs": 6,
+    "src-tauri/src/engine/restore_pack.rs": 8,
     "src-tauri/src/pwsh/mod.rs": 3,
     "src-tauri/src/security/mod.rs": 4,
     "native-scanner/src/perf.rs": 1,

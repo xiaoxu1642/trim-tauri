@@ -264,7 +264,7 @@ const MUST_MAIN = [
 // uninstall_batch_list：restore 往磁盘写文件，档位方向写错会锁死功能（M1~M3 教训的反面）
 // uninstall_appx_logo：R2b-L08（v7.2 P2，2026-10-22）：原先登记在只读档的理由是「疑点：写 logo 缓存文件」，
 // uninstall_appx_logo：与本命令的实现相反——它一个字节都不写，只读 `\WindowsApps\` 下的 .png 回 base64。
-// uninstall_appx_logo：消费面现算只有主窗：唯一调用点是 `appxLogo`（坐标 `src/scripts/uninstall.js:360`），
+// uninstall_appx_logo：消费面现算只有主窗：唯一调用点是 `appxLogo`（坐标 `src/scripts/uninstall.js:363`），
 // uninstall_appx_logo：而 uninstall.js 只由
 // uninstall_appx_logo：app.js 的 `uninstall: ['scripts/uninstall.js']` 按需加载、app.js 只出现在 index.html；
 // uninstall_appx_logo：三个副窗页面各挂自己的 *-window.js，`rg appxLogo src/*.html` 零命中

@@ -489,6 +489,18 @@ pub async fn memory_stubborn_kill<R: tauri::Runtime>(window: WebviewWindow<R>) -
                     &format!("顽固软件专杀跳过 {skipped} 个同名进程（镜像路径不在预期安装目录）：{detail}"),
                 );
             }
+            let failed_detail = data
+                .get("failedDetail")
+                .and_then(|v| v.as_array())
+                .map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("；"))
+                .unwrap_or_default();
+            if !failed_detail.is_empty() {
+                let failed = data.get("failed").and_then(|v| v.as_u64()).unwrap_or(0);
+                log::write_log(
+                    "warn",
+                    &format!("顽固软件专杀失败 {failed} 个进程：{failed_detail}"),
+                );
+            }
             Ok(json!({ "success": true, "data": data, "engine": "rust" }))
         }
         Ok(Err(e)) => Ok(json!({ "success": false, "message": format!("原生专杀失败: {e}") })),

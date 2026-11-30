@@ -183,18 +183,16 @@ fn 读拒绝文件计入未读计数而不是静默消失() {
     }
 
     fn deny_read(path: &Path) -> bool {
-        Command::new("icacls")
-            .arg(path)
-            .args(["/deny", "*S-1-1-0:(R)"])
-            .output()
+        let mut command = Command::new("icacls");
+        command.arg(path).args(["/deny", "*S-1-1-0:(R)"]);
+        trim_finder::testcmd::run_test_cmd(&mut command, std::time::Duration::from_secs(10))
             .map(|o| o.status.success())
             .unwrap_or(false)
     }
     fn allow_read(path: &Path) {
-        let _ = Command::new("icacls")
-            .arg(path)
-            .args(["/remove:d", "*S-1-1-0"])
-            .output();
+        let mut command = Command::new("icacls");
+        command.arg(path).args(["/remove:d", "*S-1-1-0"]);
+        let _ = trim_finder::testcmd::run_test_cmd(&mut command, std::time::Duration::from_secs(10));
     }
 
     let root = temp_root("acl-read");

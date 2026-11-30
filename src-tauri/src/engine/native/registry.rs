@@ -1070,8 +1070,33 @@ pub fn decode_reg_value_bytes(
             }
         }
         REG_MULTI_SZ => {
+            // R5c-MULTISZ-01：faithful 路径必须先验证 MULTI_SZ 的字节形状。
+            // 旧写法对缺少双 NUL 终止符的值静默接受，写回时再补终止符：盘上字节
+            // 已经变形，而 verify 用同一个解码器回读必然“相等”。展示链仍保留归一。
+            if !flatten {
+                if buf.len() % 2 != 0 {
+                    crate::engine::log::write_log(
+                        "warn",
+                        &format!(
+                            "保真读注册表 REG_MULTI_SZ 遇到奇数字节（{} 字节），判 decode_failed",
+                            buf.len()
+                        ),
+                    );
+                    return None;
+                }
+            }
             let u = units(buf);
             let text = decode_utf16_strict(&u)?;
+            if !flatten && !text.is_empty() && text != "\0" && !text.ends_with("\0\0") {
+                crate::engine::log::write_log(
+                    "warn",
+                    &format!(
+                        "保真读注册表 REG_MULTI_SZ 缺少双 NUL 终止符（{} 个 UTF-16 单元），判 decode_failed",
+                        u.len()
+                    ),
+                );
+                return None;
+            }
             // R5c-M02：只剥掉**末尾双 NUL 终止符**，不过滤空元素。`a\0\0b\0\0` 是
             // `["a","","b"]`；旧写法 `.trim_end_matches('\0')` 会把末尾空元素一起吃掉，
             // 写侧按元素重新编码就写回另一个值。元素内不可能含 NUL，所以按 NUL 拆可逆。
@@ -1982,9 +2007,8 @@ mod tests {
         /// 元素列表 → MULTI_SZ 字节：元素间单 NUL，末尾双 NUL。
         /// 空元素就是「两个相邻分隔符」，正是旧过滤会吞掉的那一项。
         ///
-        /// 为什么不用生产写侧 `optimizer::restore_write_bytes` 来做这一步：那条链今天仍带
-        /// `.filter(|s| !s.is_empty())`（`backup_restore.rs`，本轮改动范围之外），用它编码
-        /// 会把空元素再吞一次 —— 那条链要补齐才谈得上端到端可逆，本文件只钉解码端的可逆性。
+        /// 为什么不用生产写侧 `optimizer::restore_write_bytes` 来做这一步：本用例只钉
+        /// 解码端的可逆性，独立编码才能保证断言不依赖被测实现（生产写侧已保真，见 R5c-M02）。
         fn encode(elements: &[&str]) -> Vec<u8> {
             let mut units: Vec<u16> = Vec::new();
             for (i, e) in elements.iter().enumerate() {
@@ -2051,6 +2075,27 @@ mod tests {
             "末尾空元素被吞 ⇒ 还原写回另一个值（实得 {trail_data:?}）"
         );
         assert_eq!(encode(&trail_data.split('\0').collect::<Vec<_>>()), trail);
+    }
+
+    /// R5c-MULTISZ-01：faithful 解码不得把缺终止符的 MULTI_SZ 静默归一。
+    /// 判红自证：删掉 REG_MULTI_SZ 的奇数字节/双 NUL 闸 ⇒ 前两条断言变 Some。
+    #[test]
+    fn r5c_multisz_畸形终止符必须判解码失败() {
+        use windows::Win32::System::Registry::REG_MULTI_SZ;
+
+        // "a\0b"：只有元素分隔 NUL，没有双 NUL 终止符。
+        let no_terminator = [0x61, 0, 0, 0, 0x62, 0];
+        assert!(decode_reg_value_bytes(REG_MULTI_SZ, &no_terminator, false).is_none());
+        assert!(decode_reg_value_bytes(REG_MULTI_SZ, &no_terminator, true).is_some());
+
+        // 奇数字节同样不属于保真 MULTI_SZ。
+        assert!(decode_reg_value_bytes(REG_MULTI_SZ, &[0x61, 0, 0], false).is_none());
+
+        // 合法空值仍可解码；不能把空 MULTI_SZ 误判成畸形。
+        assert_eq!(
+            decode_reg_value_bytes(REG_MULTI_SZ, &[0, 0], false),
+            Some(("REG_MULTI_SZ", String::new()))
+        );
     }
 
     /// R5c-M03 回归钉（纯逻辑侧）：**值名枚举层不得过滤空名**。

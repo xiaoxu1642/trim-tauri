@@ -518,17 +518,17 @@ check(
   [...tProblems, ...tUncovered.map((h) => `未登记：${h.file}:${h.line} ${h.desc}`), tConstOk ? '' : 'systembin.rs 的 REG_EXPORT_TIMEOUT 定义漂移'].filter(Boolean).join('；'),
 );
 
+const quickcmdText = blankNonCode(texts.get('src-tauri/src/commands/quickcmds.rs') ?? '', 'rs', { keepStrings: true });
 let gProblems = [];
 for (const e of QUICKCMD_PS_SITES) {
-  const text = [...texts.entries()].filter(([f]) => f.endsWith('quickcmds.rs')).map(([, t]) => t).join('\n');
-  const n = text.split(e.anchor).length - 1;
+  const n = quickcmdText.split(e.anchor).length - 1;
   if (n !== 1) gProblems.push(`锚期望恰好 1 处、实际 ${n} 处：${cut(e.anchor)}`);
   else if (!e.reason) gProblems.push('登记缺理由');
 }
 check(
-  gProblems.length === 0,
-  `G. QUICKCMDS 的 ${QUICKCMD_PS_SITES.length} 条 PS 启动项均已登记（产品功能，可见控制台，不进 A 组正则）`,
-  gProblems.join('；'),
+  QUICKCMD_PS_SITES.length >= 2 && gProblems.length === 0,
+  `G. QUICKCMDS 的 ${QUICKCMD_PS_SITES.length} 条 PS 启动项均已登记（登记表地板 ≥2；产品功能，可见控制台，不进 A 组正则）`,
+  [...(QUICKCMD_PS_SITES.length < 2 ? ['G0 登记表少于 2 条，G 组会空转；删条必须同步改产品并重新拍板'] : []), ...gProblems].join('；'),
 );
 
 console.log('');

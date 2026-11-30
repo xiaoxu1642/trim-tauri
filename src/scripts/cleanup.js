@@ -1111,6 +1111,13 @@
         }
         results = resp.data;
         cancelled = resp.cancelled === true;
+        const malformedLines = Number(resp.malformedLines) || 0;
+        if (malformedLines > 0) {
+          const warning = `扫描结果有 ${malformedLines} 行协议畸形，结果可能不完整`;
+          console.warn(`[Trim] ${warning}`);
+          window.app?.log?.('warn', warning);
+          window.app?.toast?.('warning', warning);
+        }
 
         // 文件清理项独立扫描（FC-4：传 total/doneBase 让主进程与常规条目共用同一进度条；
         // total = 常规则数 + fileclean 项数，与本次扫描范围口径一致）
@@ -1153,13 +1160,14 @@
               // v4 P2-E（R1-M05）：扫描失败不得伪装成「未配置」（旧实现 message 从未被读）——
               // 有配置但扫不动时如实展示原因，用户才能区分「没配」与「查不到」。
               const why = (fcResp && fcResp.message) || '未知原因';
+              const showError = fcResp.state === 'failed' || !!customPath;
               console.warn(`[Trim] 文件清理扫描失败（${item.name}）: ${why}`);
               window.app?.log?.('warn', `文件清理扫描失败（${item.name}）: ${why}`);
               results.push({
                 id,
                 name: item.name,
                 path: customPath || '',
-                scanError: customPath ? why : '',
+                scanError: showError ? why : '',
                 pathSource: 'configured',
                 size: 0,
                 risk: fcRisk,

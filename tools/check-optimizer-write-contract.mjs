@@ -41,11 +41,10 @@ const applyRs = read('src-tauri', 'src', 'commands', 'optimizer', 'apply.rs');
 // ======================================================================
 // 机械提取：把 pwsh 全文解析成「期望 Start 值 → 服务名集合」
 // 口径与 catalog.rs::write_spec_of 必须一致。三处踩过的坑：
-//  ① 不能按固定字符窗口往前找数组声明 —— tf_svc_bulk 的基础数组有 65 个服务名
-//    （600+ 字符），`Start -Value 4` 落在数组声明之后 400 字符开外 ⇒ 归属查找失败，
-//    整段 65 个服务**静默丢失**。正确做法：先按「数组声明 / 单服务键路径」切段。
-//  ② 一项可能有多个期望值 —— tf_svc_bulk 一步 pwsh 里有三段：基础 65 个 Start=4、
-//    wuauserv Start=3、lfsvc 在基础数组里。所以是 groups[] 不是单一 expectStart。
+//  ① 不能按固定字符窗口往前找数组声明 —— tf_svc_bulk 的基础数组很长
+//    （数百字符），`Start -Value 4` 落在数组声明之后很远 ⇒ 归属查找失败，
+//    整段服务**静默丢失**。正确做法：先按「数组声明 / 单服务键路径」切段。
+//  ② 一项可能有多个期望值 —— tf_svc_bulk 的写入分基础段与条件追加的商店段，所以是 groups[] 不是单一 expectStart；服务集与档位以数据文件现算为准。
 //  ③ 判「该不该在表里」要认 `-Name Start -Value N`，不能认「服务键下任意写入」——
 //    audio_disable_service_restart 写的是 `DelayedAutoStart`，那是 A 类不是 B 类。
 // ======================================================================
@@ -580,7 +579,7 @@ for (const [id, spec] of Object.entries(items)) {
     (spec.regWrites || []).map((r) => String(r.subkey).split(String.fromCharCode(92)).pop()),
   );
   // ⚠️ 用**数组**而不是 Map：侧表可能有多个 `expectStart` 相同的组
-  // （tf_svc_bulk 的基础 65 个 Start=4 + 商店 5 个 Start=4），
+  // （tf_svc_bulk 的基础段与商店段可能同档，但服务集不同），
   // 用 Map.set 会让后者**覆盖**前者 ⇒ 基础组整段判成「少列」（踩过一次）。
   const gotGroups = (spec.groups || []).map((g) => ({ expect: g.expectStart, set: new Set(g.services || []) }));
   // v6-K20：判据本体是 judgeSideTableDiff（与 G 组共用同一实现）。
@@ -654,7 +653,8 @@ check(
 // ---- D2. 跨组期望值互斥的服务必须属于「条件追加」清单 ----
 //
 // 检测侧对 `groups` 出的是**静态**断言：同一服务若在多组里期望值不同，就必有一条
-// 恒假（wuauserv 基础段=3 / 商店段=4，2026-10-05 复核坐实为「批量项恒报部分生效」
+// 恒假（如 wuauserv 会同时出现在基础段与条件追加的商店段，期望值以本文件 groups ⇄
+// apply.rs::STORE_SERVICES 对拍为准，2026-10-05 复核坐实为「批量项恒报部分生效」
 // 的根因）。合法形态只有一种：该服务的最终值取决于运行期选项，因此必须属于
 // `storeServices`（条件追加），检测侧会整条跳过。
 const conflictProblems = [];

@@ -21,8 +21,9 @@
 //!
 //! **为什么是三侧而不是只查检测侧**：v0.5.0 的 `startType` 三侧全缺，而报告
 //! （§5.2）判定它是「检测盲区」并写明「执行链已走 Set-Service 解释器分支、
-//! 是好的」—— 只查检测侧的门禁会把这个真缺陷放过去。现盘全仓 41 处命中
-//! （含注释与测试），执行链在 `src-tauri/src/commands/optimizer/apply.rs:112` 读 `startType`（`s.get("startType")`）。
+//! 是好的」—— 只查检测侧的门禁会把这个真缺陷放过去。现盘全仓命中数以
+//! `rg -n "startType" src-tauri/src native-scanner/src` 现算为准（含注释与测试），
+//! 执行链在 `src-tauri/src/commands/optimizer/apply.rs:112` 读 `startType`（`s.get("startType")`）。
 //!
 //! `cmd` / `pwsh` 仍列白名单：它们的「已生效判定」要按脚本语义推（例如一条
 //! pwsh 步骤可能改 3 个键也可能只改 1 个），强行按字段名对拍会误红。白名单
@@ -360,7 +361,7 @@ pub(super) fn collect_checks(opt: &Value) -> Vec<Check> {
 
     // 第四条分支：写入坐标侧表（M2 · B类「服务可回读」）。
     //
-    // 为什么需要：v0.5.0 时`tf_svc_bulk`（65 个服务）/ `tf_drv_disable`（19 个）
+    // 为什么需要：v0.5.0 时`tf_svc_bulk`（服务集以侧表 groups 现算为准）/ `tf_drv_disable`
     // / `svc_bluetooth_disable` 等6 项的 steps 全是 `pwsh` 文本，`collect_checks`
     // 不解析 pwsh ⇒ 返回空 vec ⇒ 上游 `if !checks.is_empty()` 跳过 ⇒ 体检恒显示
     // 「未生效」⇒ 用户看到「立即执行」而不是「立即恢复」，会**重复施加同一批改动**。
@@ -375,7 +376,8 @@ pub(super) fn collect_checks(opt: &Value) -> Vec<Check> {
             // 静态可断言的只有「无条件写入」的那批：
             //  · store_services 由 `svc_bulk_append_store` 条件追加，没勾商店时根本没写，
             //    对它出断言会让没勾的用户恒判「未生效」；
-            //  · 同一服务在多组里期望值不同（wuauserv：基础段=3 手动 / 商店段=4 禁用）
+            //  · 同一服务在多组里期望值不同（如 wuauserv 会出现在基础段与条件追加的
+            //    商店段，期望值以 optimizer-writes.json ⇄ apply.rs::STORE_SERVICES 对拍为准）
             //    时，静态断言无论实际值如何都有一条恒假 —— 这正是批量项恒报
             //    「部分生效」的根因。两类都跳过；真值取决于运行时选项，不能静态下结论。
             let mut expects_by_svc: std::collections::HashMap<&str, std::collections::BTreeSet<u32>> =

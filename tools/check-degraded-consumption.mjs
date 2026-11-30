@@ -128,7 +128,7 @@ const rustStringsKept = (code) => blankNonCode(code, 'rs', { keepStrings: true }
 const rustCodeOnly = (code) => blankNonCode(code, 'rs');
 
 // `json!({ "degraded": … })` / `o.insert("degraded".into(), …)`；冒号与 .into( 都是字段构造形态。
-const FIELD_KEY = /"degraded"\s*(?::|\.into\s*\()/;
+const FIELD_KEY = /"(?:backup)?[Dd]egraded"\s*(?::|\.into\s*\()/;
 // 结构体字面量里的字段：`Health { degraded }` / `HealthInfo { degraded: flag, … }`。
 // 只认大写开头的类型名，避免把 `if cond { degraded }` 这类表达式误判成发射。
 const STRUCT_FIELD = /\b[A-Z][A-Za-z0-9_]*(?:::[A-Z][A-Za-z0-9_]*)*\s*\{[^{}]*\bdegraded\b[^{}]*\}/;

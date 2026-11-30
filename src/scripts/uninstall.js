@@ -235,8 +235,11 @@
         if (resp && resp.success && resp.data && resp.data.desc) {
           introEl.innerHTML = `<div class="un-detail-intro-text">${esc(clampIntro(resp.data.desc))}</div>
             <div class="un-detail-intro-src">联网 AI 简介 · ${esc(resp.data.source || '')}${resp.data.cached ? ' · 缓存' : ''}</div>`;
-        } else if (resp && resp.message === 'disabled') {
-          introEl.innerHTML = '<div class="un-detail-intro-empty">所选模型未启用，请在「设置 - 大模型管理」中启用后重试。</div>';
+        } else if (resp && (resp.state === 'disabled' || resp.message === 'disabled')) {
+          const disabledText = resp.message === 'disabled'
+            ? '所选模型未启用，请在「设置 - 大模型管理」中启用后重试。'
+            : esc(resp.message || '所选模型未配置，请在「设置 - 大模型管理」中配置后重试。');
+          introEl.innerHTML = `<div class="un-detail-intro-empty">${disabledText}</div>`;
         } else {
           introEl.innerHTML = `<div class="un-detail-intro-empty">${esc((resp && resp.message) || '暂时无法获取该应用的简介')}</div>`;
         }

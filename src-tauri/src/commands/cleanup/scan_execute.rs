@@ -414,7 +414,7 @@ pub(super) fn do_cleanup_scan<R: tauri::Runtime>(window: &WebviewWindow<R>, labe
         );
     }, Some(&token.cancelled));
     let cancelled = token.is_cancelled();
-    let (mut data, _malformed) = match core {
+    let (mut data, malformed) = match core {
         Ok(v) => v,
         Err(msg) => return json!({ "success": false, "message": msg, "data": [] }),
     };
@@ -440,7 +440,18 @@ pub(super) fn do_cleanup_scan<R: tauri::Runtime>(window: &WebviewWindow<R>, labe
     if cancelled {
         log::write_log("info", &format!("清理扫描已停止（保留已扫到 {} 项）", data.len()));
     }
-    json!({ "success": true, "cancelled": cancelled, "data": data })
+    scan_window_receipt(data, cancelled, malformed)
+}
+
+/// `cleanup:scan` 窗口回执：畸形行数与 headless 的 `malformedLines` 同口径。
+fn scan_window_receipt(data: Vec<Value>, cancelled: bool, malformed: usize) -> Value {
+    json!({
+        "success": true,
+        "cancelled": cancelled,
+        "data": data,
+        "malformedLines": malformed,
+        "incomplete": malformed > 0
+    })
 }
 
 /// P2-06：给每个命中项注入后置动作（postAction: explorer|none），供前端在清理
@@ -1916,6 +1927,19 @@ mod tests {
         cap.ingest_line("@@PLANFILE@@{\"id\":\"x\",\"path\":\"C:\\\\x\",\"size\":9}");
         assert_eq!(cap.plan_total, PLAN_CAP_TOTAL);
         assert!(cap.plan.is_empty(), "总量预算耗尽后不得再追加");
+    }
+
+    /// R4b-M01：窗口回执必须与 headless 一样暴露畸形行计数。
+    #[test]
+    fn 窗口扫描回执带上畸形行计数与_partial() {
+        let clean = scan_window_receipt(vec![json!({ "id": "ok" })], false, 0);
+        assert_eq!(clean["malformedLines"], json!(0));
+        assert_eq!(clean["incomplete"], json!(false));
+
+        let malformed = scan_window_receipt(Vec::new(), true, 2);
+        assert_eq!(malformed["malformedLines"], json!(2));
+        assert_eq!(malformed["incomplete"], json!(true));
+        assert_eq!(malformed["cancelled"], json!(true));
     }
 
     /// P1-03b：扫描参数上限必须跟随执行上限 500。

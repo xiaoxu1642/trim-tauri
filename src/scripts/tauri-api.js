@@ -315,8 +315,9 @@
       bridgeLog('warn', 'tauri-api：未登记窗口插件命令 ' + pluginCmd);
       return Promise.reject(new Error('tauri-api：未登记窗口插件命令 ' + pluginCmd));
     }
-    // 硬护栏：caption 控制只接受这三类动作；任何其他调用路径不得经本函数关窗。
-    if (pluginCmd !== 'minimize' && pluginCmd !== 'toggle_maximize' && pluginCmd !== 'close') {
+    // 硬护栏：写类 caption 控制只接受这三态；is_maximized / 拖拽 / 缩放是只读或手势查询，继续放行。
+    var captionWriteCommands = pluginCmd === 'minimize' || pluginCmd === 'toggle_maximize' || pluginCmd === 'close';
+    if (!captionWriteCommands && pluginCmd !== 'is_maximized' && pluginCmd !== 'start_dragging' && pluginCmd !== 'start_resize_dragging') {
       bridgeLog('warn', 'tauri-api：拒绝非 caption 窗口控制命令 ' + pluginCmd);
       return Promise.reject(new Error('tauri-api：拒绝非 caption 窗口控制命令 ' + pluginCmd));
     }

@@ -308,6 +308,8 @@ check(helperStale.length === 0, '1d. 二跳登记表无陈旧条目', helperStal
 const dualRegistered = MUST_PROTECT.filter((k) => HELPER_CMDS.has(k));
 check(dualRegistered.length === 0, '1e. 同一命令不得同时登记在正向清单与二跳表',
   dualRegistered.join(', ') || '无重复登记');
+check(MUST_PROTECT_VIA_HELPER.length >= 4, `1f. 二跳登记表规模地板（现算 ${MUST_PROTECT_VIA_HELPER.length} 条）`,
+  `${MUST_PROTECT_VIA_HELPER.length} 条`);
 
 const missMUST = MUST_PROTECT.filter((k) => !bodies.has(k));
 check(missMUST.length === 0, '1c. 正向清单命令全部在源码中定位到函数体', missMUST.length ? missMUST.join(', ') : `${MUST_PROTECT.length}/${MUST_PROTECT.length}`);

@@ -109,15 +109,7 @@ pub fn realtime_adapters() -> Result<Value, String> {
                 };
 
                 let link_speed = adapter.TransmitLinkSpeed.to_string();
-                let status = match adapter.OperStatus.0 {
-                    1 => "Up",
-                    2 => "Connecting",
-                    0 => "Down",
-                    3 => "Disconnecting",
-                    7 => "MediaDisconnected",
-                    9 => "AuthSucceeded",
-                    _ => "Unknown",
-                };
+                let status = super::runtimes_net::oper_status_text(adapter.OperStatus);
 
                 adapters.push(json!({
                     "name": name,
@@ -243,5 +235,18 @@ pub fn realtime_loss() -> Result<Value, String> {
                 "latencyMs": 0,
             }))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// R5b-M01：realtime 必须复用同域常量映射，不得退回裸数字表。
+    #[test]
+    fn adapter_status_uses_shared_oper_status_text() {
+        let src = include_str!("realtime.rs");
+        let shared = concat!("oper_status_text(adapter.Oper", "Status)");
+        assert!(src.contains(shared), "realtime 必须复用 oper_status_text");
+        let old = concat!("2 => \"Conn", "ecting\"");
+        assert!(!src.contains(old), "realtime 不得恢复裸数字 OperStatus 映射");
     }
 }

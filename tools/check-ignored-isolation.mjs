@@ -53,10 +53,10 @@ const SRC = join(ROOT, 'src-tauri', 'src');
 //   （首版就因此把 `startup_scan_real_count_vs_writer_cap_probe` 误判成「已隔离」）。
 const ISOLATED = ['ensure_test_data_root(', 'probe_guard(', 'MockRuntime', 'mock_builder'];
 const LIB_REF = /trim_tauri_lib\s*::|app_data_dir\s*\(/;
-// 对象地板：2026-11-01 全仓现算 100 条（src 76 / tests 24）。
-// 取 90 的理由：旧函数名正则（只认 ASCII）即使扫全仓也只能认出 81 条，
-// 旧版只扫 tests 更只有 24 条 —— 地板必须高于 81，才能让任一旧解析回归判红；
-// 同时低于 100，留出删除少量探针的余量。tests 侧另有 24 条下限。
+// 对象地板：全仓命中数以 `node tools/check-ignored-isolation.mjs` 现算为准（含 src/tests 分列）。
+// 取 90 的理由：旧函数名正则（只认 ASCII）即使扫全仓也认不全，
+// 旧版只扫 tests 认出的更少 —— 地板必须高于旧正则的现算上限，才能让任一旧解析回归判红；
+// 同时留出删除少量探针的余量。tests 侧另有下限。
 const MIN_IGNORED_REPO = 90;
 const MIN_IGNORED_TESTS = 24;
 

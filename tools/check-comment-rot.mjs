@@ -317,18 +317,13 @@ const agentsPresent = existsSync(AGENTS_MD);
 let rotSections = [];
 let bareSectionRefs = 0;
 let checkedSectionRefs = 0;
-let legacyOnly = 0;
-let rewritten = 0;
-let oldHasSection = () => false;
 let hasSectionProbe = () => false;
-let agentsLinesForProbe = [];
 
 if (!agentsPresent) {
   // SKIP 文案只在下面的 ⊘ 行打一处（T1b-L03：同一节不许两种口径）
 } else {
   const agentsText = readFileSync(AGENTS_MD, 'utf8');
   const agentsLines = agentsText.split(/\r?\n/);
-  agentsLinesForProbe = agentsLines;
   const esc = (s) => s.replace(/\./g, '\\.');
 
   /** 章节号是否在 AGENTS.md 中存在：① markdown 标题 ② 节内第 M 条列表项 */
@@ -360,25 +355,6 @@ if (!agentsPresent) {
   // 那个 § 不属于 AGENTS，只统计不判红。
   const RE_AGENTS_REF = /AGENTS(?:\.md)?([^§\n]{0,30}?)§\s*(\d+(?:\.\d+)*)/g;
   const OTHER_DOC = /交接|方法论|发版手册|方案|报告|手册|文档|规范/;
-  oldHasSection = (num) => {
-    if (new RegExp(`^\\s{0,3}#{1,6}\\s*§?\\s*${esc(num)}(?!\\d)`, 'm').test(agentsText)) return true;
-    if (new RegExp(`§\\s*${esc(num)}(?!\\d)`).test(agentsText)) return true;
-    const two = /^(\d+)\.(\d+)$/.exec(num);
-    if (!two) return false;
-    const [, top, sub] = two;
-    let start = -1;
-    let end = agentsLines.length;
-    for (let i = 0; i < agentsLines.length; i++) {
-      const hm = /^\s{0,3}#{2,6}\s*§?\s*(\d+)\s*[.、]?\s/.exec(agentsLines[i]);
-      if (!hm) continue;
-      if (hm[1] === top && start < 0) { start = i; continue; }
-      if (start >= 0) { end = i; break; }
-    }
-    if (start < 0) return false;
-    const listRe = new RegExp(`^\\s*${sub}\\s*[.、)）]`);
-    for (let i = start + 1; i < end; i++) if (listRe.test(agentsLines[i])) return true;
-    return false;
-  };
   for (const [rel, cs] of commentsByFile) {
     for (const c of cs) {
       RE_AGENTS_REF.lastIndex = 0;
@@ -389,8 +365,6 @@ if (!agentsPresent) {
         if (OTHER_DOC.test(between)) { bareSectionRefs++; continue; }
         matchedHere++;
         checkedSectionRefs++;
-        if (oldHasSection(m[2]) && !hasSection(m[2])) legacyOnly++;
-        if (!oldHasSection(m[2]) && hasSection(m[2])) rewritten++;
         if (!hasSection(m[2])) {
           if (TOLERATED_SECTIONS.has(m[2])) toleratedHits.push(`${rel}:${c.line} AGENTS §${m[2]}`);
           else rotSections.push(`${rel}:${c.line} §${m[2]}`);
@@ -403,19 +377,14 @@ if (!agentsPresent) {
     }
   }
 }
-const legacyOnlyBaseline = legacyOnly;
-const rewrittenBaseline = rewritten;
-const legacyAnchorAt = agentsLinesForProbe.findIndex((line) => /Legacy Section Anchors/.test(line));
-const activeAgents = legacyAnchorAt >= 0
-  ? agentsLinesForProbe.slice(0, legacyAnchorAt).join('\n')
-  : agentsLinesForProbe.join('\n');
-const legacyProbe = oldHasSection('5.16') === true
-  && !new RegExp(`§\\s*5\\.16(?!\\d)`).test(activeAgents);
-check(
-  legacyProbe,
-  `R2 章节号口径可判红（legacyOnly=${legacyOnlyBaseline} / rewritten=${rewrittenBaseline}）`,
-  legacyProbe ? '' : '旧编号锚点未被排除，新增旧编号引用不会红',
-);
+if (agentsPresent) {
+  const legacyProbe = hasSectionProbe('5.16') === true && !hasSectionProbe('99.99');
+  check(
+    legacyProbe,
+    'R2 章节号口径与真扫描一致（legacy 锚点按全文计入；不存在编号判红）',
+    legacyProbe ? '' : 'R2 自检与真扫描读法不一致：legacy 锚点应判存在，或不存在编号被误判存在',
+  );
+}
 // R2 的 SKIP 走独立的 ⊘ 行、不经 check()：文件头承诺「显式 SKIP 不打 ✓ 冒充通过」，
 // 而原先用 check(!agentsPresent || …) 打出的正是 ✓，汇总行照旧写「全部通过」（T1b-L03）。
 if (!agentsPresent) {
@@ -942,7 +911,7 @@ check(
 // 派单依据，数字旁边没有取数命令，漂移就无人能发现（v5 轮 X0-3 现算过 14+12 处过期）。
 // 阶段1 已把「有现算入口」的四类（R3a/R3b/R3c+R3e/R3d/R3f）做成逐形态判红；本条补的是
 // **剩下没有入口的那一大片**：形态 = 注释行里出现「数字 + 量词」，但同一行没有取数标记。
-// 为什么是总量棘轮 + 按文件基线，而不是「今天全部改完」：现算命中约 392 处 / 100 个文件，
+// 为什么是总量棘轮 + 按文件基线，而不是「今天全部改完」：命中数以 node tools/check-comment-rot.mjs --write-r3g 现算为准，
 // 一次大编辑会把注释区改成没人再读的取数命令堆（方案 §4 明确禁止合并成一次大编辑）。
 // 所以：基线落 `tools/fixtures/comment-number-baseline.json`（按文件计数），
 // **任一文件计数上升或新文件进场即红**，下降则提示同步收紧 —— 只减不增，逐批清零。

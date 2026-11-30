@@ -956,7 +956,7 @@ pub async fn aidesc_get<R: tauri::Runtime>(
     let menu_name = name.unwrap_or_default().trim().to_string();
     let vendor = company.unwrap_or_default().trim().to_string();
     if menu_name.is_empty() {
-        return Ok(json!({ "success": false, "message": "缺少名称" }));
+        return Ok(json!({ "success": false, "state": "failed", "message": "缺少名称" }));
     }
     // 模块隔离：未传 scope 时按右键管理处理，保证旧调用不报错
     let scope_key = scope.unwrap_or_default();
@@ -1012,6 +1012,7 @@ pub async fn aidesc_get<R: tauri::Runtime>(
                         .unwrap_or_else(|| model_display_name(&engine_key, Some(&cfg)));
                     return json!({
                         "success": true,
+                        "state": "configured",
                         "data": { "desc": desc, "source": source, "cached": true }
                     });
                 }
@@ -1022,6 +1023,7 @@ pub async fn aidesc_get<R: tauri::Runtime>(
         if !js_truthy(cfg.get("enabled")) {
             return json!({
                 "success": false,
+                "state": "disabled",
                 "message": "disabled",
                 "data": { "model": model_display_name(&engine_key, Some(&cfg)) }
             });
@@ -1030,6 +1032,7 @@ pub async fn aidesc_get<R: tauri::Runtime>(
         if !is_baidu && cfg.get("apiUrl").and_then(|v| v.as_str()).unwrap_or("").trim().is_empty() {
             return json!({
                 "success": false,
+                "state": "disabled",
                 "message": "该模型尚未填写 API 接口地址，请在「设置 - 大模型管理」中补全"
             });
         }
@@ -1040,11 +1043,11 @@ pub async fn aidesc_get<R: tauri::Runtime>(
                 Ok(true) => {}
                 Ok(false) => {
                     log::write_log("warn", &format!("百度千帆今日调用已达 {BAIDU_DAILY_LIMIT} 次上限"));
-                    return json!({ "success": false, "message": "百度千帆今日调用已达上限，请更换模型或明日再试" });
+                    return json!({ "success": false, "state": "failed", "message": "百度千帆今日调用已达上限，请更换模型或明日再试" });
                 }
                 Err(e) => {
                     log::write_log("warn", &format!("百度千帆日限额状态不可读/不可写，拒绝外呼: {e}"));
-                    return json!({ "success": false, "message": format!("百度千帆日限额无法登记，已拒绝调用：{e}") });
+                    return json!({ "success": false, "state": "failed", "message": format!("百度千帆日限额无法登记，已拒绝调用：{e}") });
                 }
             }
         }
@@ -1058,7 +1061,7 @@ pub async fn aidesc_get<R: tauri::Runtime>(
                     model_display_name(&engine_key, Some(&cfg))
                 ),
             );
-            return json!({ "success": false, "message": "该条目暂时无法获取简介，请检查模型配置或稍后重试" });
+            return json!({ "success": false, "state": "failed", "message": "该条目暂时无法获取简介，请检查模型配置或稍后重试" });
         };
 
         let source = model_display_name(&engine_key, Some(&cfg));
@@ -1067,7 +1070,7 @@ pub async fn aidesc_get<R: tauri::Runtime>(
             json!({ "desc": desc, "source": source, "timestamp": crate::engine::now_ms() }),
         );
         log::write_log("info", &format!("AI 简介获取成功 [{scope_label}/{source}]: {menu_name}"));
-        json!({ "success": true, "data": { "desc": desc, "source": source, "cached": false } })
+        json!({ "success": true, "state": "configured", "data": { "desc": desc, "source": source, "cached": false } })
     })
     .await
     .map_err(|e| format!("AI 简介任务异常: {e}"))?;

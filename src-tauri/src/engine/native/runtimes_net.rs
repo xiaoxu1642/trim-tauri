@@ -440,7 +440,7 @@ pub fn runtimes_status() -> Result<Value, String> {
 /// `IP_ADAPTER_ADDRESSES.OperStatus` 的文案映射（R5b-M03）：数值必须来自 crate 常量，
 /// 不抄 RFC 数字——旧实现把 2 写成 Connecting、3 写成 Disconnecting、7 写成
 /// MediaDisconnected，三档全错。
-fn oper_status_text(oper: windows::Win32::NetworkManagement::Ndis::IF_OPER_STATUS) -> &'static str {
+pub(super) fn oper_status_text(oper: windows::Win32::NetworkManagement::Ndis::IF_OPER_STATUS) -> &'static str {
     use windows::Win32::NetworkManagement::Ndis::{
         IfOperStatusDormant, IfOperStatusDown, IfOperStatusLowerLayerDown, IfOperStatusNotPresent,
         IfOperStatusTesting, IfOperStatusUp,
@@ -1130,12 +1130,18 @@ mod tests {
     #[test]
     fn oper_status_映射按_crate_常量() {
         use windows::Win32::NetworkManagement::Ndis::{
-            IfOperStatusDown, IfOperStatusLowerLayerDown, IfOperStatusTesting, IfOperStatusUp,
+            IfOperStatusDormant, IfOperStatusDown, IfOperStatusLowerLayerDown,
+            IfOperStatusNotPresent, IfOperStatusTesting, IfOperStatusUnknown, IfOperStatusUp,
+            IF_OPER_STATUS,
         };
         assert_eq!(oper_status_text(IfOperStatusUp), "Up");
         assert_eq!(oper_status_text(IfOperStatusDown), "Down");
         assert_eq!(oper_status_text(IfOperStatusTesting), "Testing");
+        assert_eq!(oper_status_text(IfOperStatusDormant), "Dormant");
+        assert_eq!(oper_status_text(IfOperStatusNotPresent), "NotPresent");
         assert_eq!(oper_status_text(IfOperStatusLowerLayerDown), "LowerLayerDown");
+        assert_eq!(oper_status_text(IfOperStatusUnknown), "Unknown");
+        assert_eq!(oper_status_text(IF_OPER_STATUS(0)), "Unknown");
     }
 
     /// A6-M08：WinHTTP 判据必须走 API，不得回到本地化 stdout。

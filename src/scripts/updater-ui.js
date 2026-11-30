@@ -31,8 +31,6 @@
     savedTo: '',
     // A1-L01：安装包保存回执与成功路径分开，null 不能沿用上一轮路径
     saveError: '',
-    // A1-L01：安装包保存回执与成功路径分开，null 不能沿用上一轮路径
-    saveError: '',
     // F4c-L05：签名被拒标记必须进状态表。回流载荷不带该键时 Object.assign 不会清它，
     // 上一次的拒绝就会冒充这一次的失败原因（把网络错误渲染成「已阻止」）
     sigFailed: false
@@ -408,6 +406,11 @@
         Promise.resolve(p).catch((err) => {
           state.phase = 'error';
           state.message = `${what}失败：${(err && err.message) || err}`;
+          // 按钮自身的 IPC 失败不是签名失败；同时清掉上一轮 ready 的保存回执，
+          // 避免 error 弹窗挂着与本次失败无关的「安装包保存失败」或「已阻止」。
+          state.sigFailed = false;
+          state.savedTo = '';
+          state.saveError = '';
           activeManual = true; // 手动触发的失败需要显性弹窗
           pendingManual = false;
           render();
@@ -709,6 +712,12 @@
         activeManual = pendingManual;
         // F4c-L05：每轮检查开始先清签名标记，避免上一轮的拒绝污染本轮的错误文案
         state.sigFailed = false;
+      }
+      // savedTo/saveError 只属于 ready 回执；非 ready 且负载没显式携带时清空，
+      // 防止 Object.assign 把上一轮保存失败带到本轮 error（F4c-Y01）。
+      if (s.phase !== 'ready' && !Object.prototype.hasOwnProperty.call(s, 'savedTo')) {
+        state.savedTo = '';
+        state.saveError = '';
       }
       // A1-L01：`savedTo:null` 显式表示本轮没有可用安装包，不能被 Object.assign 略过。
       if (s && Object.prototype.hasOwnProperty.call(s, 'savedTo')) {

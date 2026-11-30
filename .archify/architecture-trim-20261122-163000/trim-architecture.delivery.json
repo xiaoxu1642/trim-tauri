@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cc70ad2c-a6eb-4d3c-9e1f-ca342a2b9b2c",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\candidate.json",
+  "output": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\trim-architecture.html",
+  "specification": {
+    "sha256": "5e255621f05f6d03abb90911079dfc105889f6f93b00cd8d3826391add0e918a",
+    "bytes": 8919
+  },
+  "artifact": {
+    "sha256": "70db4b486079efd961e2796be6423679cb6f1702fd4ef02bd975f6729608eb5d",
+    "bytes": 857651
+  }
+}

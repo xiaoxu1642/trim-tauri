@@ -446,6 +446,10 @@ let n7sites = 0;
     const abs = join(ROOT, rel);
     return existsSync(abs) ? readFileSync(abs, 'utf8') : null;
   };
+  if (SNAPSHOT_TABLES.length < 2) {
+    g.fail('N9-C 登记表地板：跨窗快照表登记少于 2 条（清空即静默失明）');
+  }
+  if (new Set(SNAPSHOT_TABLES.map((e) => e.token)).size !== SNAPSHOT_TABLES.length) g.fail('N9-C 登记表重复：同一个 token 登记了多次（替换/重复登记会掩盖表项丢失）');
   for (const v of n9TableDeclIssues(readRel, SNAPSHOT_TABLES)) {
     g.fail(`N9-C：${v}`);
   }

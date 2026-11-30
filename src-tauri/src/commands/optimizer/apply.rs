@@ -469,6 +469,21 @@ mod recycle2_tests {
         let payload = base64::engine::general_purpose::STANDARD.encode(bytes);
         let decoded = decode_recycle2_path(&payload).expect("合法 RECYCLE2 载荷必须可还原");
         assert_eq!(decoded.encode_wide().collect::<Vec<u16>>(), wide, "wide 单元必须逐字相等");
+        assert!(
+            decoded.to_str().is_none(),
+            "含孤立代理项的路径不得被 lossy 成另一个可过守卫的 &str（R3-01）"
+        );
+        let src = include_str!("apply.rs");
+        let live_guard = concat!("target.path.to", "_str()");
+        assert!(
+            src.contains(live_guard),
+            "回收站守卫必须使用无损路径视图（R3-01）"
+        );
+        let old_guard = concat!("let p = target.path.to_string_", "lossy();");
+        assert!(
+            !src.contains(old_guard),
+            "回收站守卫不得退回 lossy 字符串（R3-01）"
+        );
         assert!(decode_recycle2_path("not-base64").is_err(), "旧 lossy 路径/非法载荷必须拒");
     }
 
@@ -1813,8 +1828,21 @@ pub async fn optimizer_run<R: Runtime>(
             // 这里不再有第二套 base64 判据。
             // R3-L06：失败文案带上协议行的归因（id / isDir）与具体路径 —— 只报数字
             // 时用户不知道是哪个附带项没清干净。
-            let p = target.path.to_string_lossy();
             let who = target.attribution();
+            // R3-01：守卫只收 &str；孤立代理项经 lossy 转换会变成另一个不存在
+            // 的路径，导致「判定字节 ≠ 执行字节」。无法无损转成 str 时宁可拒绝
+            // 这一条，也不让守卫检查一个和回收站实际落点不同的名字。
+            let Some(p) = target.path.to_str() else {
+                rec_fail += 1;
+                log::write_log(
+                    "warn",
+                    &format!(
+                        "优化回收站协议拒绝: 目标路径含无法无损表示的 UTF-16 码元（{}{who}）",
+                        target.path.to_string_lossy()
+                    ),
+                );
+                continue;
+            };
             // R3-M03（v7.2 C01）：单批上限——PS 输出被截断/掺噪声/失控时，回收站出口
             // 不能无界吞路径。口径对齐 finder 的 FINDER_DELETE_MAX(500)。
             if rec_seen >= RECYCLE_EXIT_MAX_ITEMS {
@@ -1826,7 +1854,7 @@ pub async fn optimizer_run<R: Runtime>(
             // C01（v7.2 R3-M03）：此前只过 `is_path_protected` 第一道闸——
             // %WINDIR% 子孙（exact 语义管不到）与 reparse 件都会进回收站。
             // 四道组合闸收口到 validate_mutation_target（拒因唯一真源）。
-            if let Err(why) = protect::validate_mutation_target(&p) {
+            if let Err(why) = protect::validate_mutation_target(p) {
                 rec_fail += 1;
                 log::write_log("warn", &format!("优化回收站协议拒绝: {why}（{p}{who}）"));
                 continue;

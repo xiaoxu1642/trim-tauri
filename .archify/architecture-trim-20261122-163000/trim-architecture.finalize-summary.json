@@ -1,0 +1,377 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\candidate.json",
+    "sha256": "5e255621f05f6d03abb90911079dfc105889f6f93b00cd8d3826391add0e918a",
+    "bytes": 8919
+  },
+  "artifact": {
+    "path": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\trim-architecture.html",
+    "sha256": "70db4b486079efd961e2796be6423679cb6f1702fd4ef02bd975f6729608eb5d",
+    "bytes": 857651
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\trim-architecture.finalize.json",
+    "summaryReceipt": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\trim-architecture.finalize-summary.json",
+    "browserCheckReceipt": "C:\\KaiFa\\trim\\.archify\\architecture-trim-20261122-163000\\trim-architecture.browser-check.json"
+  },
+  "update": {
+    "status": "current",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.2.0",
+    "releaseNotes": null,
+    "checkedAt": "2026-11-22T08:25:26.052Z",
+    "source": "cache",
+    "noticeRequired": false,
+    "noticeText": null
+  },
+  "visualReview": "not-requested",
+  "durationMs": 2137,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 10,
+      "routesOverSuggestedBends": 8
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "id": "e0",
+            "from": "tauri-shell",
+            "to": "desktop-ui",
+            "label": "装配主窗",
+            "collectionIndex": 0,
+            "artifactIndex": 1
+          },
+          "right": {
+            "id": "e4",
+            "from": "command-surface",
+            "to": "pssteps",
+            "label": "优化执行",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "point": [
+            484,
+            150
+          ]
+        },
+        {
+          "left": {
+            "id": "e3",
+            "from": "command-surface",
+            "to": "native-engine",
+            "label": "Win32 调用",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "e4",
+            "from": "command-surface",
+            "to": "pssteps",
+            "label": "优化执行",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "point": [
+            484,
+            168
+          ],
+          "sharedNode": "command-surface"
+        },
+        {
+          "left": {
+            "id": "e3",
+            "from": "command-surface",
+            "to": "native-engine",
+            "label": "Win32 调用",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "e5",
+            "from": "command-surface",
+            "to": "finder",
+            "label": "扫描/清理",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "point": [
+            822,
+            150
+          ],
+          "sharedNode": "command-surface"
+        },
+        {
+          "left": {
+            "id": "e3",
+            "from": "command-surface",
+            "to": "native-engine",
+            "label": "Win32 调用",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "e7",
+            "from": "command-surface",
+            "to": "storage",
+            "label": "路径/密钥/日志",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "point": [
+            736,
+            168
+          ],
+          "sharedNode": "command-surface"
+        },
+        {
+          "left": {
+            "id": "e3",
+            "from": "command-surface",
+            "to": "native-engine",
+            "label": "Win32 调用",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "e8",
+            "from": "desktop-ui",
+            "to": "subwindows",
+            "label": "开副窗",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            130,
+            206.93333333333334
+          ]
+        },
+        {
+          "left": {
+            "id": "e3",
+            "from": "command-surface",
+            "to": "native-engine",
+            "label": "Win32 调用",
+            "collectionIndex": 3,
+            "artifactIndex": 4
+          },
+          "right": {
+            "id": "e10",
+            "from": "desktop-ui",
+            "to": "updater",
+            "label": "检查更新",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            137,
+            168.06666666666666
+          ]
+        },
+        {
+          "left": {
+            "id": "e4",
+            "from": "command-surface",
+            "to": "pssteps",
+            "label": "优化执行",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "id": "e10",
+            "from": "desktop-ui",
+            "to": "updater",
+            "label": "检查更新",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "point": [
+            484,
+            182.72727272727272
+          ]
+        },
+        {
+          "left": {
+            "id": "e5",
+            "from": "command-surface",
+            "to": "finder",
+            "label": "扫描/清理",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "right": {
+            "id": "e7",
+            "from": "command-surface",
+            "to": "storage",
+            "label": "路径/密钥/日志",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "point": [
+            736,
+            150
+          ],
+          "sharedNode": "command-surface"
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "id": "e0",
+            "from": "tauri-shell",
+            "to": "desktop-ui",
+            "label": "装配主窗",
+            "collectionIndex": 0,
+            "artifactIndex": 1
+          },
+          "bends": 3,
+          "stretch": 1.119,
+          "directCorridorBlockers": [
+            {
+              "id": "ipc-adapter",
+              "label": "IPC 适配层",
+              "box": [
+                280,
+                60,
+                180,
+                66
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "e2",
+            "from": "ipc-adapter",
+            "to": "command-surface",
+            "label": "invoke",
+            "collectionIndex": 2,
+            "artifactIndex": 3
+          },
+          "bends": 3,
+          "stretch": 1.154,
+          "directCorridorBlockers": [
+            {
+              "id": "tauri-shell",
+              "label": "Tauri 壳",
+              "box": [
+                520,
+                60,
+                180,
+                66
+              ]
+            }
+          ]
+        },
+        {
+          "relationship": {
+            "id": "e4",
+            "from": "command-surface",
+            "to": "pssteps",
+            "label": "优化执行",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "bends": 3,
+          "stretch": 1.084
+        },
+        {
+          "relationship": {
+            "id": "e5",
+            "from": "command-surface",
+            "to": "finder",
+            "label": "扫描/清理",
+            "collectionIndex": 5,
+            "artifactIndex": 6
+          },
+          "bends": 3,
+          "stretch": 1.104
+        },
+        {
+          "relationship": {
+            "id": "e7",
+            "from": "command-surface",
+            "to": "storage",
+            "label": "路径/密钥/日志",
+            "collectionIndex": 7,
+            "artifactIndex": 8
+          },
+          "bends": 3,
+          "stretch": 1.05
+        },
+        {
+          "relationship": {
+            "id": "e8",
+            "from": "desktop-ui",
+            "to": "subwindows",
+            "label": "开副窗",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "bends": 4,
+          "stretch": 1
+        },
+        {
+          "relationship": {
+            "id": "e9",
+            "from": "subwindows",
+            "to": "command-surface",
+            "label": "受限命令",
+            "collectionIndex": 9,
+            "artifactIndex": 10
+          },
+          "bends": 4,
+          "stretch": 1.262
+        },
+        {
+          "relationship": {
+            "id": "e10",
+            "from": "desktop-ui",
+            "to": "updater",
+            "label": "检查更新",
+            "collectionIndex": 10,
+            "artifactIndex": 11
+          },
+          "bends": 4,
+          "stretch": 1
+        }
+      ],
+      "truncated": true
+    },
+    "hints": [
+      "command-surface has 6 relationships facing its left side, which fits 3 ports: make that side at least 102px, or move some of those neighbours so they face another side of command-surface.",
+      "tauri-shell → desktop-ui crosses command-surface → pssteps: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "command-surface → native-engine and command-surface → pssteps cross next to command-surface: move node native-engine or pssteps so the two reach command-surface from different sides (for example one level with it, one directly above or below it).",
+      "command-surface → native-engine and command-surface → finder cross next to command-surface: move node native-engine or finder so the two reach command-surface from different sides (for example one level with it, one directly above or below it).",
+      "command-surface → native-engine and command-surface → storage cross next to command-surface: move node native-engine or storage so the two reach command-surface from different sides (for example one level with it, one directly above or below it).",
+      "command-surface → native-engine crosses desktop-ui → subwindows: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "command-surface → native-engine crosses desktop-ui → updater: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "command-surface → pssteps crosses desktop-ui → updater: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}

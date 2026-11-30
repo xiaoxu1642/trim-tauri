@@ -1262,6 +1262,36 @@ pub fn reg_target_block_reason(target: &str) -> Option<String> {
     None
 }
 
+/// `reg_value` 执行侧的父键复检：只拒「父键本身是整棵禁删根或其祖先」。
+///
+/// 不能复用 [`reg_target_block_reason`]：那条按**子树**拒绝，而 MuiCache、防火墙规则、
+/// BAM 三类固定反查的值目标本来就位于 `HKCU\SOFTWARE\CLASSES` / `HKLM\SYSTEM` 之下，
+/// 按子树判会把它们全部误杀，删值功能整体失效（`run_keys::RegValueGate::NotGoverned`
+/// 的设计前提是「谁生成的」而不是形状）。
+pub fn reg_value_parent_block_reason(target: &str) -> Option<String> {
+    let (hive, rest) = match normalize_reg_target(target) {
+        Some(v) => v,
+        None => {
+            return Some(
+                "注册表值的父键无法判定（hive 只支持 HKLM/HKCU，且不允许空段或 . / ..）"
+                    .to_string(),
+            )
+        }
+    };
+    if rest.is_empty() {
+        return Some("注册表值的父键是 hive 根单元，不得删除其下的值".to_string());
+    }
+    let canon = format!("{}\\{}", hive, rest.join("\\"));
+    for root in REG_SUBTREE_DENY {
+        if canon == *root || root.starts_with(&format!("{canon}\\")) {
+            return Some(format!(
+                "{canon} 本身是系统级注册表容器（或其祖先），不得删除其值"
+            ));
+        }
+    }
+    None
+}
+
 /// 对照 `is_path_protected`：true = 受保护（必须拒绝递归删除）
 pub fn is_reg_target_protected(target: &str) -> bool {
     reg_target_block_reason(target).is_some()

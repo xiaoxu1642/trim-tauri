@@ -681,7 +681,8 @@ pub fn restore(batch_id: &str) -> Result<Value, String> {
             if let Some(parent) = target.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            // 先落到目标同目录的临时名，校验哈希后再改名就位：半途失败不留「半个文件」
+            // 先落到目标同目录的临时名，校验哈希后再复制到不覆盖的目标；
+            // 复制失败时同时清理临时件与刚创建的目标，半途失败不留「半个文件」。
             //
             // R6b-L19：临时名必须**跨目标唯一**。旧写法 `with_extension("trim-restore-<pid>")`
             // 会替换扩展名 ⇒ 同目录的 `a.txt` 与 `a.doc` 解析出同一个临时名；并发还原
@@ -775,20 +776,25 @@ pub fn restore(batch_id: &str) -> Result<Value, String> {
                         let mut reader = match std::fs::File::open(&tmp) {
                             Ok(r) => r,
                             Err(err) => {
+                                drop(handle);
                                 let _ = std::fs::remove_file(&tmp);
+                                let _ = std::fs::remove_file(target);
                                 failed.push(json!({ "path": e.orig_path, "reason": format!("读回校验副本失败: {err}") }));
                                 continue;
                             }
                         };
-                        match std::io::copy(&mut reader, &mut handle)
-                            .and_then(|_| handle.sync_all())
-                        {
+                        let copied = std::io::copy(&mut reader, &mut handle)
+                            .and_then(|_| handle.sync_all());
+                        drop(reader);
+                        drop(handle);
+                        match copied {
                             Ok(_) => {
                                 let _ = std::fs::remove_file(&tmp);
                                 ok += 1;
                             }
                             Err(err) => {
                                 let _ = std::fs::remove_file(&tmp);
+                                let _ = std::fs::remove_file(target);
                                 failed.push(json!({ "path": e.orig_path, "reason": format!("不覆盖落位失败: {err}") }));
                             }
                         }

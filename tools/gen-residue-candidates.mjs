@@ -35,6 +35,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { writeFileAtomic } from './lib/atomic-write.mjs';
+import { resolveInsideRepo } from './lib/repo-path.mjs';
 import { loadSchema } from './rule-schema.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -851,8 +852,15 @@ function main() {
   };
   const text = JSON.stringify(doc, null, 2) + '\n';
   if (outIdx >= 0 && argv[outIdx + 1]) {
-    writeFileAtomic(argv[outIdx + 1], text);
-    console.log(`草案已写 ${argv[outIdx + 1]}`);
+    let outPath;
+    try {
+      outPath = resolveInsideRepo(ROOT, argv[outIdx + 1], '--out');
+    } catch (e) {
+      console.error(`--out 拒绝：${(e && e.message) || e}`);
+      process.exit(1);
+    }
+    writeFileAtomic(outPath, text);
+    console.log(`草案已写 ${outPath}`);
   } else {
     process.stdout.write(text);
   }

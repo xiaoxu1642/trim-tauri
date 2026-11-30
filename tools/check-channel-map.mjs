@@ -2,7 +2,7 @@
 //
 // 迁移方案 D2 的硬要求：**映射表键集合必须等于 preload.js 的通道集合**，
 // 且新增通道必须同表登记，防止「Rust 有了、前端没接」或反向的静默断裂
-// （R18：当前迁移通道共 176 条（node tools/check-channel-map.mjs --strict 现算：175 invoke + 1 send），
+// （R18：迁移通道总数以 node tools/check-channel-map.mjs --strict 现算为准，
 // 任一漏迁表现为按钮没反应而非报错，最难发现）。
 //
 // 五组断言：
@@ -432,17 +432,22 @@ function parseApiPaths(text) {
   const allChannels = new Map([...channelMap, ...sendMap]);
   const sources = rendererSources(join(TAURI_ROOT, 'src'));
   // 局部别名表：域名 → 变量名集合
-  const aliases = new Map();
-  const dynamic = new Set();
-  for (const [, text] of sources) {
-    for (const m of text.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*window\.api\.(\w+)\b/g)) {
-      if (!aliases.has(m[2])) aliases.set(m[2], new Set());
-      aliases.get(m[2]).add(m[1]);
+  const collectAliasDynamic = (pool) => {
+    const aliasMap = new Map();
+    const dynamicSet = new Set();
+    for (const [, text] of pool) {
+      const clean = blankNonCode(text, 'js');
+      for (const m of clean.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*window\.api\.(\w+)\b/g)) {
+        if (!aliasMap.has(m[2])) aliasMap.set(m[2], new Set());
+        aliasMap.get(m[2]).add(m[1]);
+      }
+      // 注意 `?.` 归一后形态是 `window.api.modal.[method](...)` —— 点号还留在方括号前，
+      // 所以这里的方括号前缀是可选的（写死 `api.x[` 会漏认，把在用的 modal 域误判成孤儿）。
+      for (const m of clean.matchAll(/window\.api\.(\w+)\s*\.?\s*\[/g)) dynamicSet.add(m[1]);
     }
-    // 注意 `?.` 归一后形态是 `window.api.modal.[method](...)` —— 点号还留在方括号前，
-    // 所以这里的方括号前缀是可选的（写死 `api.x[` 会漏认，把在用的 modal 域误判成孤儿）。
-    for (const m of text.matchAll(/window\.api\.(\w+)\s*\.?\s*\[/g)) dynamic.add(m[1]);
-  }
+    return { aliasMap, dynamicSet };
+  };
+  const { aliasMap: aliases, dynamicSet: dynamic } = collectAliasDynamic(sources);
   // T1a-M15：used 与 usedIn 同构，共用一份实现；needle 命中处必须止于非标识符
   // 字符才算真接线 —— includes 无前缀边界，`.optimizer.list` 会命中
   // `.optimizer.listRestore`（严格前缀碰撞实测在案，sysrestore.js 曾整批假命中）。
@@ -461,20 +466,23 @@ function parseApiPaths(text) {
     }
     return false;
   }
-  const usedIn = (ch, pool) => {
-    const path_ = apiPaths.get(ch);
-    if (!path_) return false;
+  const usedInText = (text, path_, aliasSet, dynamicSet) => {
     const [domain, ...rest] = path_.split('.');
     const method = rest.join('.');
     const needle = `.${path_}`;
-    for (const [, text] of pool) {
-      if (needledInCode(text, needle)) return true;
-      if (dynamic.has(domain) && new RegExp(`window\\.api\\.${domain}\\s*\\.?\\s*\\[`).test(text)) return true;
-      for (const v of aliases.get(domain) ?? []) {
-        if (new RegExp(`\\b${v}\\.${method}\\b`).test(text)) return true;
-      }
+    if (needledInCode(text, needle)) return true;
+    const clean = blankNonCode(text, 'js');
+    if (dynamicSet.has(domain) && new RegExp(`window\\.api\\.${domain}\\s*\\.?\\s*\\[`).test(clean)) return true;
+    for (const v of aliasSet ?? []) {
+      if (new RegExp(`\\b${v}\\.${method}\\b`).test(clean)) return true;
     }
     return false;
+  };
+  const usedIn = (ch, pool) => {
+    const path_ = apiPaths.get(ch);
+    if (!path_) return false;
+    const domain = path_.split('.')[0];
+    return pool.some(([, text]) => usedInText(text, path_, aliases.get(domain), dynamic));
   };
   // D4 对照（T1i-K01）：C/D/E 三种「非代码区命中」必须判红，A/B 两种正确形态必须成立。
   // 样本走生产同一 needledInCode，不是另写一套判据。
@@ -495,6 +503,33 @@ function parseApiPaths(text) {
       `对照：D4 命中点必须在代码区（${cases.length} 组：A/B/C/D/E/F/G）`,
       bad.map(([label]) => label).join('；'),
     );
+  }
+  // D4 对照（T1i-K03）：别名/动态派发也必须在抹白视图上匹配。
+  // 注释里的 alias 声明、字符串里的动态方括号都不算调用点。
+  {
+    const fakePath = 'demoDomain.demoMethod';
+    const fakeAliases = new Map([['demoDomain', new Set(['api'])]]);
+    const fakeDynamic = new Set(['demoDomain']);
+    const cases = [
+      ['A 别名代码调用必须成立', 'api.demoMethod();', true],
+      ['B 动态代码派发必须成立', 'window.api.demoDomain[method]();', true],
+      ['C 注释里的别名调用不得顶账', '// api.demoMethod();', false],
+      ['D 字符串里的动态派发不得顶账', 'const s = "window.api.demoDomain[method]()";', false],
+    ];
+    const bad = cases.filter(([, text, want]) =>
+      usedInText(text, fakePath, fakeAliases.get('demoDomain'), fakeDynamic) !== want);
+    check(
+      bad.length === 0,
+      `对照：D4 别名/动态命中必须在代码区（${cases.length} 组：A/B/C/D）`,
+      bad.map(([label]) => label).join('；'),
+    );
+    // 正控走收集函数本身：只测 usedInText 会让 438/444 回退到原文匹配仍绿。
+    const sample = [['demo.js', 'const api = window.api.demoDomain;'], ['demo.js', 'window.api.demoDomain[method]();'], ['note.js', '// const ghost = window.api.commentDomain;\nconst s = "window.api.stringDomain[x]";']];
+    const got = collectAliasDynamic(sample);
+    const okCollect = got.aliasMap.has('demoDomain') && got.aliasMap.get('demoDomain').has('api')
+      && got.dynamicSet.has('demoDomain') && !got.aliasMap.has('commentDomain')
+      && !got.aliasMap.has('stringDomain') && !got.dynamicSet.has('stringDomain');
+    check(okCollect, '对照：D4 别名/动态收集只在代码区（K03 收集路径）', '注释/字符串登记或代码形态漏登记');
   }
   const used = (ch) => usedIn(ch, sources);
   const unmappedPath = [...allChannels.keys()].filter(c => !apiPaths.has(c));

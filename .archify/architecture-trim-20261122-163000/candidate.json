@@ -1,0 +1,413 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Trim 架构地图",
+    "output": "trim-architecture.html",
+    "locale": "zh-CN",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/xiaoxu1642/trim-tauri.git",
+      "revision": "1be3afab00e22daa0ebc2e6af5cf8de9d1c70d55",
+      "link_mode": "web",
+      "provider": "github"
+    }
+  },
+  "components": [
+    {
+      "id": "desktop-ui",
+      "type": "frontend",
+      "label": "主窗口 UI",
+      "sublabel": "原生 HTML/CSS/JS",
+      "tag": "侧边栏 / 功能页",
+      "sources": [
+        {
+          "path": "src/index.html",
+          "line": 1496,
+          "end_line": 1521
+        },
+        {
+          "path": "src/scripts/app.js",
+          "line": 1,
+          "end_line": 3
+        }
+      ],
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "ipc-adapter",
+      "type": "frontend",
+      "label": "IPC 适配层",
+      "sublabel": "tauri-api.js",
+      "tag": "白名单 / 握手",
+      "sources": [
+        {
+          "path": "src/scripts/tauri-api.js",
+          "line": 26,
+          "end_line": 33
+        },
+        {
+          "path": "src/scripts/tauri-api.js",
+          "line": 305,
+          "end_line": 331
+        }
+      ],
+      "pos": [
+        280,
+        60
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "tauri-shell",
+      "type": "backend",
+      "label": "Tauri 壳",
+      "sublabel": "应用装配",
+      "tag": "单实例 / 提权 / 主窗",
+      "sources": [
+        {
+          "path": "src-tauri/src/lib.rs",
+          "line": 806,
+          "end_line": 891
+        },
+        {
+          "path": "src-tauri/src/main.rs",
+          "line": 1,
+          "end_line": 6
+        }
+      ],
+      "pos": [
+        520,
+        60
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "command-surface",
+      "type": "backend",
+      "label": "IPC 命令面",
+      "sublabel": "一域一文件",
+      "tag": "窗口分级鉴权",
+      "sources": [
+        {
+          "path": "src-tauri/src/commands/mod.rs",
+          "line": 82,
+          "end_line": 120
+        },
+        {
+          "path": "src-tauri/src/engine/guard.rs",
+          "line": 45,
+          "end_line": 71
+        }
+      ],
+      "pos": [
+        760,
+        60
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "native-engine",
+      "type": "backend",
+      "label": "原生 Windows 引擎",
+      "sublabel": "engine/native",
+      "tag": "注册表 / 服务 / 清理",
+      "sources": [
+        {
+          "path": "src-tauri/src/engine/native/mod.rs",
+          "line": 1,
+          "end_line": 68
+        },
+        {
+          "path": "src-tauri/src/engine/native/registry.rs",
+          "line": 317,
+          "end_line": 331
+        }
+      ],
+      "pos": [
+        40,
+        210
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "pssteps",
+      "type": "backend",
+      "label": "优化步骤引擎",
+      "sublabel": "pssteps + pwsh",
+      "tag": "原生解释 / 白名单",
+      "sources": [
+        {
+          "path": "src-tauri/src/engine/pssteps.rs",
+          "line": 1,
+          "end_line": 20
+        },
+        {
+          "path": "src-tauri/src/pwsh/mod.rs",
+          "line": 233,
+          "end_line": 278
+        }
+      ],
+      "pos": [
+        280,
+        210
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "finder",
+      "type": "backend",
+      "label": "原生扫描器",
+      "sublabel": "trim-finder",
+      "tag": "重复/大文件/性能",
+      "sources": [
+        {
+          "path": "native-scanner/src/lib.rs",
+          "line": 1,
+          "end_line": 35
+        },
+        {
+          "path": "native-scanner/src/cleanup_scan.rs",
+          "line": 39,
+          "end_line": 60
+        }
+      ],
+      "pos": [
+        520,
+        210
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "rules-data",
+      "type": "database",
+      "label": "规则与数据层",
+      "sublabel": "ed25519 验签",
+      "tag": "182 规则 / 124 优化",
+      "sources": [
+        {
+          "path": "src-tauri/data/cleanup-rules.json",
+          "line": 1,
+          "end_line": 8
+        },
+        {
+          "path": "src-tauri/src/engine/rules_signature.rs",
+          "line": 34,
+          "end_line": 57
+        }
+      ],
+      "pos": [
+        760,
+        210
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "database",
+      "label": "本地存储 / 安全",
+      "sublabel": "DPAPI + OSCrypt",
+      "tag": "路径 / 原子写 / 日志",
+      "sources": [
+        {
+          "path": "src-tauri/src/engine/paths.rs",
+          "line": 19,
+          "end_line": 22
+        },
+        {
+          "path": "src-tauri/src/safestorage.rs",
+          "line": 86,
+          "end_line": 121
+        }
+      ],
+      "pos": [
+        40,
+        360
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "subwindows",
+      "type": "frontend",
+      "label": "多窗口子系统",
+      "sublabel": "三个副窗",
+      "tag": "大模型/进程/残留",
+      "sources": [
+        {
+          "path": "src-tauri/capabilities/subwindows.json",
+          "line": 1,
+          "end_line": 10
+        },
+        {
+          "path": "src-tauri/src/commands/residue.rs",
+          "line": 33,
+          "end_line": 37
+        }
+      ],
+      "pos": [
+        280,
+        360
+      ],
+      "size": [
+        180,
+        66
+      ]
+    },
+    {
+      "id": "updater",
+      "type": "external",
+      "label": "自动更新",
+      "sublabel": "AtomGit / GitHub",
+      "tag": "minisign 验签",
+      "sources": [
+        {
+          "path": "src-tauri/src/commands/updater.rs",
+          "line": 1,
+          "end_line": 46
+        },
+        {
+          "path": "src-tauri/tauri.conf.json",
+          "line": 41,
+          "end_line": 53
+        }
+      ],
+      "pos": [
+        520,
+        360
+      ],
+      "size": [
+        180,
+        66
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "e0",
+      "from": "tauri-shell",
+      "to": "desktop-ui",
+      "label": "装配主窗"
+    },
+    {
+      "id": "e1",
+      "from": "desktop-ui",
+      "to": "ipc-adapter",
+      "label": "api 调用"
+    },
+    {
+      "id": "e2",
+      "from": "ipc-adapter",
+      "to": "command-surface",
+      "label": "invoke"
+    },
+    {
+      "id": "e3",
+      "from": "command-surface",
+      "to": "native-engine",
+      "label": "Win32 调用"
+    },
+    {
+      "id": "e4",
+      "from": "command-surface",
+      "to": "pssteps",
+      "label": "优化执行"
+    },
+    {
+      "id": "e5",
+      "from": "command-surface",
+      "to": "finder",
+      "label": "扫描/清理"
+    },
+    {
+      "id": "e6",
+      "from": "command-surface",
+      "to": "rules-data",
+      "label": "验签装载"
+    },
+    {
+      "id": "e7",
+      "from": "command-surface",
+      "to": "storage",
+      "label": "路径/密钥/日志"
+    },
+    {
+      "id": "e8",
+      "from": "desktop-ui",
+      "to": "subwindows",
+      "label": "开副窗"
+    },
+    {
+      "id": "e9",
+      "from": "subwindows",
+      "to": "command-surface",
+      "label": "受限命令"
+    },
+    {
+      "id": "e10",
+      "from": "desktop-ui",
+      "to": "updater",
+      "label": "检查更新"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "交互与呈现",
+      "items": [
+        "主窗为自绘标题栏的 WebView2 界面，另有三个保留系统装饰的副窗（大模型管理/应用进程管理/卸载残留扫描）。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "命令与执行",
+      "items": [
+        "IPC 适配层映射到一域一文件的 Tauri 命令，按窗口 label 分级鉴权；原生引擎覆盖注册表/服务/清理。"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "数据与规则",
+      "items": [
+        "规则库装载前 ed25519 验签防回滚；本地存储用 DPAPI/OSCrypt 加密密钥。"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "外部",
+      "items": [
+        "自动更新走 AtomGit 国内源优先、GitHub 回退，minisign 验签安装包。"
+      ]
+    }
+  ]
+}

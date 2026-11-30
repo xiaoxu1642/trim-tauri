@@ -618,7 +618,6 @@ const runOne = (name) => {
 };
 const judge = ({ name, res }) => {
   if (res.status === 0) {
-    ok(`run ${name}`);
     // T1-M06（v4-K07）：exit 0 ≠ 无失败断言 —— 子门禁可能自报 ✗（短路 bug / 未修完的断言），
     // 也可能自报 SKIP/未校验/0 对象。计数后单列，让「全绿」不再盖住子门禁自己的失败输出。
     // skip 的判据收紧到独立词形态（`skipped_reparse`/「跳过块」这类代码术语不算，否则满是误报）。
@@ -642,6 +641,8 @@ const judge = ({ name, res }) => {
       skip: count(/(?:^|[^\w])SKIP(?![A-Za-z0-9_])|未校验|未验证|RETIRED（|不算验证/g),
       zero: countZero(out),
     };
+    if (marks.x > 0) { runFailed++; console.error(`✗ run ${name}（exit 0，但输出含 ${marks.x} 处自报 ✗）`); }
+    else ok(`run ${name}`);
     if (marks.x + marks.skip + marks.zero > 0) selfReported.push({ name, ...marks });
   } else {
     runFailed++;

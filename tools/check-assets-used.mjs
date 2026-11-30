@@ -1,8 +1,8 @@
 // check-assets-used.mjs —— 「frontendDist 里不许躺无人引用的资源」门禁（审查 v2-L8）
 //
 // 为什么需要它：`tauri.conf.json` 的 build.frontendDist = `../src`，**src/ 下的每个字节都会进产物**。
-// v2-L8 实测 `src/assets/ico/` 11 个文件里 9 个零引用、共 3,414,696 B（母版 source_squared.png
-// 2,713,043 + source.png 670,086 + 7 个 icon_NxNxN.png 31,567），另 douyin.ico 29,801 B 也只被
+// v2-L8 实测 `src/assets/ico/` 当时有一批零引用的母版与图标文件（文件数与字节数以
+// `node tools/check-assets-used.mjs` 现算为准），另有 douyin.ico 也只被
 // `src/scripts/pathbinding.js` 的内联 base64 顶替、运行期无人加载。这类件不会报错、只会一直躺在安装包里。
 //
 // 判据（刻意保守，宁可不判红也不误判）：

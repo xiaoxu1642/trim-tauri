@@ -34,6 +34,7 @@
           const resp = await window.api.intro.load();
           if (resp && resp.success && resp.data) {
             introData = resp.data;
+            uninstallKeys = null;
             return introData;
           }
         }
@@ -378,8 +379,11 @@
           contentEl.innerHTML = `
             <div class="intro-ai-text">${escapeHtml(resp.data.desc)}</div>
             <div class="intro-ai-meta">来源：${escapeHtml(resp.data.source || modelInfo.name)}${resp.data.cached ? ' · 缓存' : ''}</div>`;
-        } else if (resp && resp.message === 'disabled') {
-          contentEl.innerHTML = `<div class="intro-ai-fail">「${escapeHtml(modelInfo.name)}」未启用，请在「设置 - 大模型管理」中启用后重试。</div>`;
+        } else if (resp && (resp.state === 'disabled' || resp.message === 'disabled')) {
+          const disabledText = resp.message === 'disabled'
+            ? `「${escapeHtml(modelInfo.name)}」未启用，请在「设置 - 大模型管理」中启用后重试。`
+            : escapeHtml(resp.message || '大模型尚未配置，请在「设置 - 大模型管理」中配置后重试。');
+          contentEl.innerHTML = `<div class="intro-ai-fail">${disabledText}</div>`;
         } else {
           contentEl.innerHTML = `
             <div class="intro-ai-fail">${escapeHtml((resp && resp.message) || '暂时无法获取该条目的简介')}</div>

@@ -51,5 +51,11 @@ ehthumbs.db
 # zcode CLI 生成的本机忽略规则（含本机资料区路径），非交付物
 .zcodeignore
 
-# birdview 架构图（本机生成，不入库）
-.birdview/
+# archify 架构图（2026-11-30 裁定：随仓库上传）
+
+# ==================== 本机资料区（不入库） ====================
+.agent/
+.agents/
+.srclight/
+portable/
+scripts/

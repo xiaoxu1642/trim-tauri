@@ -465,9 +465,9 @@ fn cm_component_missing(clsid: &str, file_path: &str, handler_missing: &str) -> 
 
 // ==================== 软件归属（右键管理「按软件分组」的地基） ====================
 //
-// 为什么必须新加这一层，而不是直接拿现成的 `company` 分组：本机 172 条候选里 `company`
-// 只有 27 条有值，且那 27 条全是 `Microsoft Corporation`（它来自 CLSID 键的 `Company` 值，
-// 绝大多数 shell/verb/Win+X 条目根本没有这个键）。按它分组 = 84% 落进「未识别」，
+// 为什么必须新加这一层，而不是直接拿现成的 `company` 分组：本机候选里 `company` 有值
+// 是少数，且有值的那条几乎全是 `Microsoft Corporation`（它来自 CLSID 键的 `Company` 值，
+// 绝大多数 shell/verb/Win+X 条目根本没有这个键）。按它分组会让多数条目落进「未识别」，
 // 用户要的「一个软件下有哪些位置」根本不成立。真正的归属只能从**文件本体**读。
 //
 // `startup.rs` 当年留的就是这个坑（注释原文：「简化实现：不实现 GetFileVersionInfoW，留空」），
@@ -1803,6 +1803,55 @@ fn cm_block_write_scopes(want_enabled: bool, scope: &str) -> &'static [&'static 
     }
 }
 
+/// 把 MULTI_SZ 字节原样拆成 UTF-16 元素，不做 lossy/String 转换。
+fn multi_sz_units(buf: &[u8]) -> Option<Vec<Vec<u16>>> {
+    if buf.len() % 2 != 0 {
+        return None;
+    }
+    let units: Vec<u16> = buf
+        .chunks_exact(2)
+        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .collect();
+    if units.is_empty() {
+        return Some(Vec::new());
+    }
+    if units.len() < 2 || units[units.len() - 2] != 0 || units[units.len() - 1] != 0 {
+        return None;
+    }
+    let body = &units[..units.len() - 2];
+    if body.is_empty() {
+        return Some(Vec::new());
+    }
+    Some(body.split(|&u| u == 0).map(|s| s.to_vec()).collect())
+}
+
+/// 与旧 `eq_ignore_ascii_case` 同口径，但比较单位仍是原始 UTF-16，不经过 lossy。
+fn units_eq_ignore_ascii_case(a: &[u16], b: &[u16]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).all(|(x, y)| {
+        if *x <= 0x7f && *y <= 0x7f {
+            (*x as u8).eq_ignore_ascii_case(&(*y as u8))
+        } else {
+            x == y
+        }
+    })
+}
+
+/// 元素列表 → MULTI_SZ 字节；保留空元素和每个元素的原始 UTF-16 码元。
+fn multi_sz_bytes(elements: &[Vec<u16>]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for element in elements {
+        for w in element {
+            bytes.extend_from_slice(&w.to_le_bytes());
+        }
+        bytes.extend_from_slice(&[0, 0]);
+    }
+    bytes.extend_from_slice(&[0, 0]);
+    bytes
+}
+
 unsafe fn toggle_cm_item(
     item: &Value, source: &str, target: &str, display_path: &str,
     want_enabled: bool, _id: &str, _name: &str,
@@ -1948,58 +1997,47 @@ unsafe fn toggle_cm_item(
     if source == "shellnew" {
         let cls = item.get("target").and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
         if cls.is_empty() { return Err("缺少类名（target）".into()); }
-        let sk = to_wide(&subkey);
+        let cls_wide = to_wide_checked(&cls).map_err(|_| "类名包含 NUL 或控制字符")?;
+        let cls_units = &cls_wide[..cls_wide.len().saturating_sub(1)];
+        let sk = to_wide_checked(&subkey).map_err(|_| "注册表子键包含 NUL 或控制字符")?;
         let mut hk = HKEY::default();
         if RegOpenKeyExW(hive, PCWSTR(sk.as_ptr()), Some(0), KEY_READ, &mut hk).is_err() {
             return Err("注册表路径不存在".into());
         }
         // 读当前 Classes
-        let mut cur: Vec<String> = Vec::new();
+        let mut cur: Vec<Vec<u16>> = Vec::new();
         if let Some((ty, buf)) = reg_read_value_typed(hive, &subkey, "Classes") {
             if ty == REG_MULTI_SZ {
-                let wide: Vec<u16> = buf.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-                let mut start = 0;
-                for i in 0..wide.len() {
-                    if wide[i] == 0 {
-                        if i > start {
-                            let s = String::from_utf16_lossy(&wide[start..i]);
-                            if !s.trim().is_empty() { cur.push(s); }
-                        }
-                        start = i + 1;
-                    }
-                }
+                cur = multi_sz_units(&buf).ok_or("Classes 值不是合法 MULTI_SZ，已拒绝改写")?;
             }
         }
         let _ = RegCloseKey(hk);
-        let has = cur.iter().any(|c| c.eq_ignore_ascii_case(&cls));
+        let has = cur.iter().any(|c| units_eq_ignore_ascii_case(c, cls_units));
         if want_enabled && has {
             return Ok(json!({"status": "ok", "message": "已处于启用状态"}));
         }
         if !want_enabled && !has {
             return Ok(json!({"status": "ok", "message": "已处于禁用状态"}));
         }
-        let new_list: Vec<String> = if want_enabled {
-            let mut v = cur.clone(); v.push(cls.clone()); v
+        let new_list: Vec<Vec<u16>> = if want_enabled {
+            let mut v = cur.clone();
+            v.push(cls_units.to_vec());
+            v
         } else {
-            cur.into_iter().filter(|c| !c.eq_ignore_ascii_case(&cls)).collect()
+            cur.into_iter()
+                .filter(|c| !units_eq_ignore_ascii_case(c, cls_units))
+                .collect()
         };
         // 写回
-        let sk2 = to_wide(&subkey);
         let mut hk2 = HKEY::default();
-        if RegOpenKeyExW(hive, PCWSTR(sk2.as_ptr()), Some(0), KEY_WRITE, &mut hk2).is_err() {
+        if RegOpenKeyExW(hive, PCWSTR(sk.as_ptr()), Some(0), KEY_WRITE, &mut hk2).is_err() {
             return Err("无法写入注册表".into());
         }
         if new_list.is_empty() {
             let nm = to_wide("Classes");
             let _ = RegDeleteValueW(hk2, PCWSTR(nm.as_ptr()));
         } else {
-            let mut bytes = Vec::new();
-            for s in &new_list {
-                let wide: Vec<u16> = s.encode_utf16().collect();
-                for w in &wide { bytes.extend_from_slice(&w.to_le_bytes()); }
-                bytes.extend_from_slice(&[0, 0]);
-            }
-            bytes.extend_from_slice(&[0, 0]);
+            let bytes = multi_sz_bytes(&new_list);
             let nm = to_wide("Classes");
             // R5a-L03：失败早退必须先关 hk2——键句柄泄漏到进程退出，N3 抓不到早退未关
             if RegSetValueExW(hk2, PCWSTR(nm.as_ptr()), Some(0), REG_MULTI_SZ, Some(&bytes)).is_err() {
@@ -2866,5 +2904,37 @@ mod cm_toggle_scope_tests {
         assert_eq!(cm_block_write_scopes(true, "user"), &["user"][..]);
         assert_eq!(cm_block_write_scopes(false, "machine"), &["machine"][..]);
         assert_eq!(cm_block_write_scopes(false, "user"), &["user"][..]);
+    }
+}
+
+#[cfg(test)]
+mod shellnew_units_tests {
+    use super::*;
+
+    /// A6-M01：判定/写回必须保留原始 UTF-16 码元，不能用 lossy 串改写其它条目。
+    #[test]
+    fn shellnew_units_roundtrip_without_lossy_conversion() {
+        let units = [0xD800u16, 0, 0, 0x0061, 0, 0];
+        let raw: Vec<u8> = units.iter().flat_map(|u| u.to_le_bytes()).collect();
+        let elements = multi_sz_units(&raw).expect("合法结构必须能拆出元素");
+        assert_eq!(
+            elements,
+            vec![vec![0xD800], Vec::new(), vec![0x0061]],
+            "孤立代理项与空元素都必须原样保留"
+        );
+        assert_eq!(multi_sz_bytes(&elements), raw, "往返必须逐字节一致");
+    }
+
+    /// A6-M01：缺双 NUL 终止符时拒绝改写，不能把畸形值静默归一。
+    #[test]
+    fn shellnew_units_reject_missing_terminator() {
+        assert!(multi_sz_units(&[0x61, 0, 0, 0, 0x62, 0]).is_none());
+    }
+
+    /// A6-M01：写面类名仍必须过名字形态闸。
+    #[test]
+    fn shellnew_class_rejects_nul_and_control_chars() {
+        assert!(to_wide_checked("a\0b").is_err());
+        assert!(to_wide_checked("a\u{1}").is_err());
     }
 }

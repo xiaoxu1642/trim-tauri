@@ -474,14 +474,14 @@ pub async fn fileclean_scan<R: Runtime>(
     custom_path: Option<String>,
 ) -> Value {
     if let Err(msg) = guard::guard_readonly(&window) {
-        return json!({ "success": false, "data": [], "message": msg });
+        return json!({ "success": false, "state": "failed", "data": [], "message": msg });
     }
     // v6-P2（R5/A5 panic 族）：`Some("qq") | Some("wechat") => scan_type.unwrap()`
     // 的 unwrap 是「匹配臂保证 Some」的约定式不变量；改成绑定臂内值，unwrap 从
     // 生产面消失（语义不变）。
     let ty = match scan_type.as_deref() {
         Some(t @ ("qq" | "wechat")) => t.to_string(),
-        _ => return json!({ "success": false, "data": [], "message": "未知类型" }),
+        _ => return json!({ "success": false, "state": "failed", "data": [], "message": "未知类型" }),
     };
     // A1-M12：先记录路径配置读取健康度（Corrupt 与 Absent 分开），
     // 再进入 configured_dir（那里仍按 fail-closed 决定默认目录）。
@@ -495,6 +495,7 @@ pub async fn fileclean_scan<R: Runtime>(
         Err(message) => {
             return json!({
                 "success": false,
+                "state": "disabled",
                 "data": [],
                 "message": message
             });
@@ -506,20 +507,20 @@ pub async fn fileclean_scan<R: Runtime>(
         Ok(m) => m,
         Err(_) => {
             return json!({
-                "success": false, "data": [],
+                "success": false, "state": "disabled", "data": [],
                 "message": "路径不存在，请在设置中配置文件目录"
             });
         }
     };
     if !md.is_dir() || crate::engine::protect::is_reparse(&md) {
-        return json!({ "success": false, "data": [], "message": "扫描路径必须是普通目录" });
+        return json!({ "success": false, "state": "failed", "data": [], "message": "扫描路径必须是普通目录" });
     }
     // v7.2 `R1d-L05`：长度闸量在**规范化之前**的那个串上，并按字符数计。
     // 旧写法 `resolved.len() > MAX_PATH_LEN` 有两个偏差：① `len()` 数 UTF-8 字节，
     // 中文目录名一个字占 3 字节，用户数不出「超长」却被告知路径过长；② canonicalize
     // 补上的 `\\?\` 前缀是内部形态，白占 4 个字符预算（同一目录加不加前缀结论不同）。
     if exceeds_char_len(&scan_path.to_string_lossy(), MAX_PATH_LEN) {
-        return json!({ "success": false, "data": [], "message": "扫描路径过长" });
+        return json!({ "success": false, "state": "failed", "data": [], "message": "扫描路径过长" });
     }
     let resolved_path = scan_path.canonicalize().unwrap_or_else(|_| scan_path.clone());
     let resolved = resolved_path.to_string_lossy().replace('/', "\\");
@@ -551,7 +552,7 @@ pub async fn fileclean_scan<R: Runtime>(
         Ok(v) => v,
         Err(e) => {
             log::write_log("error", &format!("文件清理扫描任务异常: {e}"));
-            return json!({ "success": false, "data": [], "message": e.to_string() });
+            return json!({ "success": false, "state": "failed", "data": [], "message": e.to_string() });
         }
     };
 
@@ -625,8 +626,10 @@ pub async fn fileclean_scan<R: Runtime>(
 /// 累加器退化成拼接（v2 的 22.7 TB / NaN undefined 根因）。抽成纯函数是为了
 /// 让这条形状约束能在不触盘的单元测试里直接判红。
 fn scan_response(items: Vec<Value>, total_size: u64, resolved: String, unhandled: usize, truncated: bool) -> Value {
+    let state = if items.is_empty() { "empty" } else { "configured" };
     json!({
         "success": true,
+        "state": state,
         "data": {
             "files": items,
             "totalSize": total_size,
@@ -1074,6 +1077,10 @@ mod tests {
             "totalSize 必须是 JSON number，不能是 \"4096\""
         );
         assert_eq!(res["data"]["truncated"], json!(false), "truncated 必须显式存在: {res}");
+        assert_eq!(res["state"], json!("configured"), "有结果必须明确标记 configured");
+
+        let empty = scan_response(Vec::new(), 0, r"C:\probe".to_string(), 0, false);
+        assert_eq!(empty["state"], json!("empty"), "零结果必须与 configured 分开");
     }
 
     /// 审查 v2-M5：只有能无损往返于 `String` 的名字才允许进扫描槽（进槽=可预览、可删）。

@@ -8,7 +8,7 @@
 // v6-K01（P0-2）后本文件只以全路径形式调 system_tool，顶部短导入已死——删掉
 // （留着就是每编一次报一次 unused）。
 use serde_json::{Value, json};
-use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW, TerminateProcess};
 use windows::Win32::Storage::FileSystem::GetLogicalDrives;
@@ -207,19 +207,24 @@ pub(crate) fn stubborn_path_allowed(
 fn query_process_image_path(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let image = process_image_path_from_handle(h);
+        let _ = CloseHandle(h);
+        image
+    }
+}
+
+/// 从已经打开的进程句柄读取镜像全路径；调用方负责关闭句柄。
+fn process_image_path_from_handle(h: HANDLE) -> Option<String> {
+    unsafe {
         let mut buf = [0u16; 1024];
         let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(
+        QueryFullProcessImageNameW(
             h,
             windows::Win32::System::Threading::PROCESS_NAME_FORMAT(0),
             windows::core::PWSTR(buf.as_mut_ptr()),
             &mut len,
         )
-        .is_ok();
-        let _ = CloseHandle(h);
-        if !ok {
-            return None;
-        }
+        .ok()?;
         Some(String::from_utf16_lossy(&buf[..len as usize]))
     }
 }
@@ -258,6 +263,7 @@ pub fn stubborn_kill() -> Result<Value, String> {
     let mut killed = 0u32;
     let mut failed = 0u32;
     let mut skipped: Vec<String> = Vec::new();
+    let mut failed_detail: Vec<String> = Vec::new();
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).map_err(|_| "无法枚举进程".to_string())?;
         let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
@@ -270,9 +276,22 @@ pub fn stubborn_kill() -> Result<Value, String> {
             if !STUBBORN_TARGETS.contains(&stem.as_str()) { continue; }
             let pid = entry.th32ProcessID;
             if pid == 0 || pid == self_pid { continue; }
-            // 审查 v2-M1：只比进程名会把任何同名进程一并杀掉。先取镜像全路径——
-            // 取不到（受保护/权限不足）就跳过，绝不允许凭名字兜底。
-            let Some(image) = query_process_image_path(pid) else {
+            // 审查 v2-M1 + R5e-Y01：查询与终止必须共用同一个句柄。先开一次
+            // QUERY|TERMINATE，再用该句柄回读镜像并判定；否则查询后进程退出、
+            // PID 被复用，第二次打开会终止新进程。
+            let h = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, false, pid) {
+                Ok(h) => h,
+                Err(e) => {
+                    failed += 1;
+                    failed_detail.push(format!(
+                        "{stem}.exe（PID {pid}）打开终止句柄失败（win32 {}）",
+                        super::win32_of(&e)
+                    ));
+                    continue;
+                }
+            };
+            let Some(image) = process_image_path_from_handle(h) else {
+                let _ = CloseHandle(h);
                 skipped.push(format!("{stem}.exe（PID {pid}）无法读取镜像路径，已跳过"));
                 continue;
             };
@@ -283,17 +302,27 @@ pub fn stubborn_kill() -> Result<Value, String> {
                 .unwrap_or("")
                 .to_lowercase();
             if img_stem != stem {
+                let _ = CloseHandle(h);
                 skipped.push(format!("{stem}.exe（PID {pid}）镜像名与快照不一致（{image}），已跳过"));
                 continue;
             }
             if !stubborn_path_allowed(&image, &install_roots, &denied_roots) {
+                let _ = CloseHandle(h);
                 skipped.push(format!("{stem}.exe（PID {pid}）不在预期安装目录（{image}），已跳过"));
                 continue;
             }
-            if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
-                if TerminateProcess(h, 1).is_ok() { killed += 1; } else { failed += 1; }
-                let _ = CloseHandle(h);
-            } else { failed += 1; }
+            let terminated = TerminateProcess(h, 1);
+            let _ = CloseHandle(h);
+            match terminated {
+                Ok(()) => killed += 1,
+                Err(e) => {
+                    failed += 1;
+                    failed_detail.push(format!(
+                        "{stem}.exe（PID {pid}）结束失败（win32 {}）",
+                        super::win32_of(&e)
+                    ));
+                }
+            }
         }
         let _ = CloseHandle(snap);
     }
@@ -339,6 +368,7 @@ pub fn stubborn_kill() -> Result<Value, String> {
     Ok(json!({
         "killed": killed,
         "failed": failed,
+        "failedDetail": failed_detail,
         "skipped": skipped.len(),
         "skippedDetail": skipped,
         "leftover": leftover,
@@ -589,6 +619,31 @@ mod process_selector_tests {
         assert!(
             body.contains("PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE"),
             "单次打开必须同时带查询与终止权限（R5e-L06）"
+        );
+    }
+
+    /// R5e-Y01：顽固软件专杀的镜像校验与终止必须共用同一个句柄。
+    #[test]
+    fn r5e_stubborn_kill_uses_one_verified_handle() {
+        let src = include_str!("process.rs");
+        let start = src.find("pub fn stubborn_kill").expect("找到 stubborn_kill");
+        let tail = &src[start..];
+        let cut = tail
+            .find("\n// ==================== 顽固软件专杀选择器测试")
+            .expect("找到 stubborn_kill 结束边界");
+        let body = &tail[..cut];
+        assert_eq!(
+            body.matches("OpenProcess(").count(),
+            1,
+            "stubborn_kill 只能打开一次终止句柄：\n{body}"
+        );
+        assert!(
+            body.contains("PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE"),
+            "终止句柄必须同时带查询与终止权限（R5e-Y01）"
+        );
+        assert!(
+            body.contains("process_image_path_from_handle(h)"),
+            "镜像校验必须使用同一个句柄回读（R5e-Y01）"
         );
     }
 

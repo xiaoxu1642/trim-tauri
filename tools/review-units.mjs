@@ -120,11 +120,22 @@ export const UNITS = [
     gates: ['check-guard-tiers', 'check-data-parity'],
   },
   {
-    id: 'R5a', owner: 'sub', name: 'native 清理与右键（删除出口 / shellex 与 winx 启停）',
-    files: [`${N}/cleanup.rs`, `${N}/contextmenu.rs`],
+    id: 'R5a', owner: 'sub', name: 'native 清理（删除出口与执行链）',
+    files: [`${N}/cleanup.rs`],
     contract: '删除出口 / shellex 与 winx 启停',
     boundary: 'engine 顶层口径归 R6a；删除闸数按基线核，不核存在性；启动项执行层归 R5d',
     gates: ['check-delete-callsites', 'check-native-hygiene'],
+  },
+  {
+    // A6-M01 保真写回后 contextmenu.rs 非空行增长，R5a 原两文件包超过 U2
+    // 行数上限（node tools/check-review-units.mjs 现算）。沿用 R5c/R5d/R5e
+    // 同一处置：按执行链把右键启停单独切出，上限不放宽。必须排在 R5a
+    // 之后、R5b 目录兜底之前。
+    id: 'R5f', owner: 'sub', name: 'native 右键管理（shellex 与 winx 启停）',
+    files: [`${N}/contextmenu.rs`],
+    contract: 'shellex 与 winx 启停 / shellnew Classes 保真写回',
+    boundary: 'engine 顶层口径归 R6a；删除闸数按基线核，不核存在性；启动项执行层归 R5d',
+    gates: ['check-native-hygiene', 'check-delete-callsites'],
   },
   {
     // 2026-10-27 B1（v7.2 全仓重审 P0）：R5a 接入启动项任务臂准入
@@ -610,7 +621,7 @@ export const MODULES = [
   { id: 'M-01', name: '前端·设计系统与窗体', units: ['F1a', 'F1b', 'F1c', 'F2', 'F3', 'F5'] },
   { id: 'M-02', name: '前端·功能页面链', units: ['F4a1', 'F4a2', 'F4b', 'F4c', 'F4d'] },
   { id: 'M-03', name: 'engine·核心与执行基元', units: ['R6a', 'R6b', 'R6c', 'R6d', 'R7', 'R8'] },
-  { id: 'M-04', name: 'engine·native', units: ['R5a', 'R5b', 'R5c', 'R5d', 'R5e'] },
+  { id: 'M-04', name: 'engine·native', units: ['R5a', 'R5b', 'R5c', 'R5d', 'R5e', 'R5f'] },
   { id: 'M-05', name: 'commands·顶层', units: ['R1a', 'R1b', 'R1d'] },
   { id: 'M-06', name: 'uninstall', units: ['R2a', 'R2b', 'R2c', 'R2d'] },
   { id: 'M-07', name: 'optimizer', units: ['R3', 'R3b'] },

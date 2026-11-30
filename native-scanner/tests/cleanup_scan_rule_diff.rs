@@ -263,12 +263,13 @@ fn 扫描是只读的() {
 /// **但不许把「造不出」当成「没跳过」**：此时用 `assert_skipped_or_unavailable`
 /// 显式登记，而不是静默通过。
 fn make_junction(link: &Path, target: &Path) -> bool {
-    let out = std::process::Command::new("cmd")
+    let mut command = std::process::Command::new("cmd");
+    command
         .args(["/c", "mklink", "/J"])
         .arg(link)
         .arg(target)
-        .creation_flags(0x08000000) // CREATE_NO_WINDOW：不弹黑窗（R1 起本仓统一）
-        .output();
+        .creation_flags(0x08000000); // CREATE_NO_WINDOW：不弹黑窗（R1 起本仓统一）
+    let out = trim_finder::testcmd::run_test_cmd(&mut command, std::time::Duration::from_secs(10));
     matches!(out, Ok(o) if o.status.success())
 }
 
