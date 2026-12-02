@@ -1,15 +1,15 @@
 {
-  "version": "0.9.15",
-  "notes": "## 版本 0.9.15（2026-12-01 动效与渲染收口）\n\n> 本版只修三处动效与渲染细节：列表入场、侧栏折叠、切页入场；不改功能口径。\n\n① **列表入场不再逐项强制回流**：卸载 / 系统维护 / 启动项 / 网络检测四张列表的逐项滑入，原先在每个条目上摘类后立刻读 `offsetWidth`，一次整块重建要按条目数排队同步布局（本机卸载页 69 行实测 75 次读、阻塞 93–111ms）。改为整组摘类、只有重播时才做一次回流；实测强制读降到 6 次、该页长任务消失，滑入方向 / 时长 / 曲线未变，尾部延迟从最多 24 档收到 8 档。\n\n② **侧栏折叠标签随岛宽收拢**：原先折叠瞬间 `display:none` 把文字直接抽走，56px 窄岛还要再滑 220ms；同时标签被移出无障碍树后，折叠态导航按钮没有可访问名。改为宽度收拢 + 透明度的过渡，文本节点保留，读屏仍能读出「系统概览」等按钮名；展开中的子菜单也随之平滑收进，恢复展开自动回到原高度。\n\n③ **切页入场的预算压到 360ms**：原先新页子项错峰 6 档 × 40ms + 400ms 动画，最迟 640ms 才落定、正文最多晚 240ms 可见。改为 4 档 × 30ms + 240ms，摘类定时器同步收到 420ms；实测 `is-entering` 从 673–756ms 降到 447ms，错峰观感保留。\n\n本版验证：真实 release 构建 + CDP 实测（卸载页强制回流 75→6、长任务消失；切页 447ms；侧栏折叠无掉帧、折叠态按钮名保留，截图目检）；全量 Node 门禁 74/74 通过；`cargo check --all-targets` 与 `cargo test` 结果以发版收口记录为准。未做人工慢放手感目检与 OS 真指针 hover。远端发布资产、tag 与双线清单以发版收口实际结果为准。",
-  "pub_date": "2026-11-30T19:56:07Z",
-  "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.15/attach_files/Trim_0.9.15_x64-setup.exe/download",
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaE9zZ2FOMmJNMEpuZzBncGlpdG1zN0FJd2g1V0J2QzFZNTk2ZjF5Sy9KUkp6dHM4N2tKNUZyWEhBVDRFMHNFV1lkSGp2WmlHRlNyVGhrbUJHN0pnMWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY4NTAzCWZpbGU6VHJpbV8wLjkuMTVfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNQpCVlZvbWFBbG9xV0M4d3VuWlRUY29jM2psOU5NV1NuQ002ZlB0NnRrVG5YOURIdGhZVUZZMWZyVWZwSXlzWVFNSjE0MDBJdG1XMzBOTzk5YXlOS2FCQT09Cg==",
-  "sha256": "fa462ebe0a02a1d06f0bfa0444a92da03818f803648f479df63c3399bb26599e",
+  "version": "0.9.16",
+  "notes": "## 版本 0.9.16（2026-12-03 共用控件层与说明弹窗）\n\n> 本版做两件事：给十处高频页面接上共用控件层，把「使用说明」从静态弹窗改成统一弹窗服务生成。功能口径不变。\n\n① **共用控件层覆盖十处高频页面**：设置（安装路径绑定、字体、检查更新）、磁盘清理（已删除清单、忽略名单）、软件卸载、内存清理、大模型简介、网络测速报告的按钮与提示原先各页自拼一套，样式与无障碍属性容易各写各的。现在 `ds.js` 提供 12 个共用控件入口，这些页面复用同一套按钮 / 提示 / 状态徽章规则，只改外壳不动业务逻辑；依赖 `data-role` 等专属属性的旧控件与自绘勾选框保持原接线，避免误伤。\n\n② **使用说明改为统一弹窗服务生成**：原先「使用说明」是页面里写死的一组节点，打开 / 关闭 / Esc / 焦点归还由页面自己接一套，和其它弹窗各走一路。现在改为由统一弹窗服务动态创建，关闭链、焦点陷阱、同 ID 重开交给同一处处理；异步读取说明书时只写回当前弹窗，关闭或重开后旧回执不会覆盖新内容；外链只认受控出口返回成功才不报错。\n\n③ **两处容易「点了没反应」的失败出口补上**：字体删除确认与安装路径重新扫描原先的异步确认 / 扫描请求没有 catch 接收者，通道拒绝时静默落到未处理拒绝，按钮看不出失败。现在两处都补了失败提示并归还按钮状态；相关门禁的过渡豁免同步回收，警示违例仍能判红。\n\n本版未做的验证（如实标注）：四扇窗的提示落点、受控外链四种回执、高危确认默认焦点与大模型简介各入口，开发机 CDP 已逐项抽样覆盖，未做多机 / 多 WebView2 版本的逐一目检。",
+  "pub_date": "2026-12-02T19:11:53Z",
+  "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.16/attach_files/Trim_0.9.16_x64-setup.exe/download",
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaE1OeW81b2dRczJiZG83T0lVR0FRTU4vQzBhL2t3RUdGZWxpMnIyRDBMUUE2RjJuN1JTUTEvZWVvd3BVVkhkdldMc2hPV09UeXBWdEZwckZUK3d3T1FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjM4NDA2CWZpbGU6VHJpbV8wLjkuMTZfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNgozaU5uNElxNEZSdElQOGlENEpobTVlcHVGcmExN0pVL1ZUTGpHeWVjNVZ4ME5rY05OdFJxUTl1WlNVeEVnZlJ1MWtxRlN3aE1sOG1yNmhhb3RTRmJDUT09Cg==",
+  "sha256": "0075fb28736fd5a38f75de855f0b87d275e746dbb6b151b4a359dd286cd2b068",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.15/attach_files/Trim_0.9.15_x64-setup.exe/download",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaE9zZ2FOMmJNMEpuZzBncGlpdG1zN0FJd2g1V0J2QzFZNTk2ZjF5Sy9KUkp6dHM4N2tKNUZyWEhBVDRFMHNFV1lkSGp2WmlHRlNyVGhrbUJHN0pnMWdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDY4NTAzCWZpbGU6VHJpbV8wLjkuMTVfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNQpCVlZvbWFBbG9xV0M4d3VuWlRUY29jM2psOU5NV1NuQ002ZlB0NnRrVG5YOURIdGhZVUZZMWZyVWZwSXlzWVFNSjE0MDBJdG1XMzBOTzk5YXlOS2FCQT09Cg==",
-      "sha256": "fa462ebe0a02a1d06f0bfa0444a92da03818f803648f479df63c3399bb26599e"
+      "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.16/attach_files/Trim_0.9.16_x64-setup.exe/download",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaE1OeW81b2dRczJiZG83T0lVR0FRTU4vQzBhL2t3RUdGZWxpMnIyRDBMUUE2RjJuN1JTUTEvZWVvd3BVVkhkdldMc2hPV09UeXBWdEZwckZUK3d3T1FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MjM4NDA2CWZpbGU6VHJpbV8wLjkuMTZfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNgozaU5uNElxNEZSdElQOGlENEpobTVlcHVGcmExN0pVL1ZUTGpHeWVjNVZ4ME5rY05OdFJxUTl1WlNVeEVnZlJ1MWtxRlN3aE1sOG1yNmhhb3RTRmJDUT09Cg==",
+      "sha256": "0075fb28736fd5a38f75de855f0b87d275e746dbb6b151b4a359dd286cd2b068"
     }
   }
 }
