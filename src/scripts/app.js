@@ -817,43 +817,50 @@
     return html;
   }
 
-  let usageTrap = null;
-
   async function showUsageGuide() {
-    const backdrop = document.getElementById('usageBackdrop');
-    if (!backdrop) return;
-    backdrop.style.display = 'flex';
-    // 审查 v2-F8：这个弹窗声明了 `role="dialog" aria-modal="true"` 却全程没有焦点管理 —— 打开时不移焦点、Tab 不圈闭、
-    // 关闭时不归还，屏幕阅读器与纯键盘用户被留在弹窗背后。仓库自己有正确做法（`ds.focusTrap`，modal.js 的 focusTrap 工厂在用），这里直接复用同一件。
-    const modalEl = backdrop.querySelector('.usage-modal');
-    if (window.ds && typeof window.ds.focusTrap === 'function' && modalEl) {
-      usageTrap?.release();
-      usageTrap = window.ds.focusTrap(modalEl, { initialFocus: '#btnUsageClose' });
+    if (!window.modal || typeof window.modal.create !== 'function') {
+      window.app?.toast?.('warning', '弹窗组件未就绪，请稍后重试');
+      return;
     }
-    const body = document.getElementById('usageBody');
+    let ctrl;
+    try {
+      ctrl = window.modal.create({
+        id: 'usageBackdrop',
+        title: '使用说明',
+        bodyClass: 'markdown-body',
+        initialFocus: '.usage-close',
+        bodyHtml: '<div class="empty-state"><p>正在加载使用说明…</p></div>'
+      });
+    } catch (e) {
+      window.app?.toast?.('error', '打开使用说明失败：' + ((e && e.message) || e));
+      return;
+    }
+    const body = ctrl.body;
+    // 异步回执只写当前弹窗；同 ID 重开或关闭后旧请求一律丢弃。
+    const current = () => document.getElementById('usageBackdrop') === ctrl.backdrop && ctrl.backdrop.isConnected;
     if (!window.api?.app?.readUsage) {
-      // 审查 v2-M21：这条文案原先写「仅在 Electron 环境中可用」——本仓库是 Tauri 轨，而且 `app:read-usage` 命令真实
-      // 存在，走到这个分支只可能是 **桥没就绪**（真故障）；把故障说成"这功能不在这个版本里"会让用户不再报、下一轮排查也会直接跳过。
-      body.innerHTML = '<div class="empty-state"><p>使用说明未能加载：本地接口未就绪（window.api 缺失），请重启应用后再试</p></div>';
+      if (current()) body.innerHTML = '<div class="empty-state"><p>使用说明未能加载：本地接口未就绪（window.api 缺失），请重启应用后再试</p></div>';
       return;
     }
     try {
       const resp = await window.api.app.readUsage();
+      if (!current()) return;
       if (resp && resp.success) {
         body.innerHTML = renderMarkdown(resp.content);
-        // 外链一律走受控出口（`app:open-external` 只放行 https）：直接交给 webview 导航
-        // 会把整个应用页面顶掉，且渲染层导航本就被 CSP 与窗口策略禁止。
+        // 外链一律走受控出口（`app:open-external` 只放行 https）；只认回执 ok===true，
+        // {ok:false}、回执缺席与 Promise reject 都进同一失败路径。
         body.querySelectorAll('a[href]').forEach((a) => {
           a.addEventListener('click', async (ev) => {
             ev.preventDefault();
             const url = a.getAttribute('href') || '';
-            if (/^https?:\/\//i.test(url)) {
-              // A2-L01：openExternal 返回 Promise，同步 try/catch 抓不到 reject。
-              try {
-                await window.api?.app?.openExternal?.(url);
-              } catch (e) {
-                window.app?.toast?.('error', '打开链接失败：' + ((e && e.message) || e));
+            if (!/^https?:\/\//i.test(url)) return;
+            try {
+              const r = await window.api?.app?.openExternal?.(url);
+              if (!r || r.ok !== true) {
+                window.app?.toast?.('error', '打开链接失败：' + ((r && (r.message || r.reason)) || '本地拒绝'));
               }
+            } catch (e) {
+              window.app?.toast?.('error', '打开链接失败：' + ((e && e.message) || e));
             }
           });
         });
@@ -861,15 +868,8 @@
         body.innerHTML = `<div class="empty-state"><p>${escapeHtml((resp && resp.message) || '加载使用说明失败')}</p></div>`;
       }
     } catch (e) {
-      body.innerHTML = `<div class="empty-state"><p>加载使用说明失败: ${escapeHtml(e.message)}</p></div>`;
+      if (current()) body.innerHTML = `<div class="empty-state"><p>加载使用说明失败: ${escapeHtml(e.message)}</p></div>`;
     }
-  }
-
-  function closeUsageGuide() {
-    const backdrop = document.getElementById('usageBackdrop');
-    if (backdrop) backdrop.style.display = 'none';
-    // 审查 v2-F8：关闭时归还焦点给触发元素（`focusTrap` 内部已记录 prevFocus）
-    if (usageTrap) { usageTrap.release(); usageTrap = null; }
   }
 
   function escapeHtml(text) { return window.ds.esc(text); }
@@ -1148,7 +1148,6 @@
     });
     document.getElementById('btnClearLog')?.addEventListener('click', () => window.logger?.clear?.());
     document.getElementById('btnUsageGuide')?.addEventListener('click', showUsageGuide);
-    document.getElementById('btnUsageClose')?.addEventListener('click', closeUsageGuide);
     // 批次：外部链接（GitHub / AtomGit）—— 走受控 IPC，主进程只放行 https
     // 审查 v2-L8：`openExternal` 返回 Promise，原 `try { ... } catch (_) {}` 只抓同步异常，reject 会静默落到全局
     // unhandledrejection（只记日志不弹 toast），用户点了没反应；改成 await + 显式失败反馈，通道缺席也要说清。
@@ -1166,16 +1165,7 @@
         }
       });
     });
-    // 123 云盘备用下载渠道 2026-10-06 整链退役（按钮与链接一并删除）。
-    const usageBackdrop = document.getElementById('usageBackdrop');
-    usageBackdrop?.addEventListener('click', (e) => {
-      if (e.target === usageBackdrop) closeUsageGuide();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && usageBackdrop && usageBackdrop.style.display === 'flex') {
-        closeUsageGuide();
-      }
-    });
+    // 使用说明弹窗的关闭/Esc/遮罩/焦点归还统一由 window.modal.create 的控制器处理。
 
     // 加载应用信息
     loadAppInfo();

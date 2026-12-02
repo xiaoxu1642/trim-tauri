@@ -30,9 +30,9 @@
   // （主窗才有 toast/log），原先那 8 处 `window.app?.toast` 在副窗是**静默 no-op** ——
   // 用户点「选择模型」看到弹窗、保存失败却什么提示都没有。副窗的出口是 subToast
   // （与 intro.js 的 toastOut 同口径，AGENTS §2「子窗高危确认要有反馈」）。
+  // 工厂按窗口自动选宿主，调用方不再自己判 app/subToast。
   function toastOut(type, msg) {
-    if (window.app?.toast) window.app.toast(type, msg);
-    else window.subToast?.stack?.(type, msg);
+    window.ds.ui.message({ type, text: msg });
   }
   function logOut(level, msg) {
     if (window.app?.log) window.app.log(level, msg);
@@ -123,10 +123,10 @@
               }).join('')}
             </div>`;
         const footerHtml = `
-              <button class="btn btn-secondary" data-role="manageBtn" type="button">去设置</button>
+              <span data-role="manageBtn">${ds.ui.buttonHtml({ variant: 'secondary', text: '去设置' })}</span>
               <span class="model-picker-spacer"></span>
-              <button class="btn btn-secondary" data-role="cancelBtn" type="button">取消</button>
-              <button class="btn btn-primary" data-role="saveBtn" type="button">保存</button>`;
+              <span data-role="cancelBtn">${ds.ui.buttonHtml({ variant: 'secondary', text: '取消' })}</span>
+              <span data-role="saveBtn">${ds.ui.buttonHtml({ variant: 'primary', text: '保存' })}</span>`;
 
         // v3.2.0 弹窗统一批次：骨架改由 modal.js 工厂生成（Esc/遮罩/× 关闭 + 焦点陷阱 + 日志统一）
         pickerChanged = false;

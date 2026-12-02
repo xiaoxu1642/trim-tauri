@@ -306,18 +306,18 @@
           </div>
           <div class="intro-ai-content" data-role="content"></div>
           <div class="intro-ai-actions">
-            <button class="btn btn-secondary btn-small" data-role="fetch" type="button">获取AI简介</button>
-            <button class="btn btn-secondary btn-small" data-role="pick" type="button">选择模型</button>
-            <button class="btn btn-secondary btn-small" data-role="manage" type="button">去设置</button>
+            <span data-role="fetch">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '获取AI简介' })}</span>
+            <span data-role="pick">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '选择模型' })}</span>
+            <span data-role="manage">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '去设置' })}</span>
           </div>
         </div>
       </div>
     `;
 
     const contentEl = mount.querySelector('[data-role="content"]');
-    const fetchBtn = mount.querySelector('[data-role="fetch"]');
-    const pickBtn = mount.querySelector('[data-role="pick"]');
-    const manageBtn = mount.querySelector('[data-role="manage"]');
+    const fetchBtn = mount.querySelector('[data-role="fetch"] button');
+    const pickBtn = mount.querySelector('[data-role="pick"] button');
+    const manageBtn = mount.querySelector('[data-role="manage"] button');
 
     // 审查 v2-M22（v1 L13 未修部分）：开窗是**面向用户**的动作，原先是浮动 Promise ——
     // open 失败既不提示也不落日志，用户点了就是「没反应」，事后日志里也查不到。
@@ -325,8 +325,7 @@
     // P3-5（F3-G-3）：本面板在主窗与残留副窗都会挂载 —— 反馈出口必须两窗可用：
     // 主窗有 window.app（toast/log），副窗只有 subToast 与 log_write 通道。
     function toastOut(type, msg) {
-      if (window.app?.toast) window.app.toast(type, msg);
-      else window.subToast?.stack?.(type, msg);
+      window.ds.ui.message({ type, text: msg });
     }
     function logOut(level, msg) {
       if (window.app?.log) window.app.log(level, msg);

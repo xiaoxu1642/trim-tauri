@@ -149,7 +149,7 @@
     const a = apps.find((x) => x.id === appId);
     if (!a) return;
     if (!window.modal?.create) {
-      window.app?.toast?.('error', '弹窗组件未加载，无法查看应用详情');
+      ds.ui.message({ type: 'error', text: '弹窗组件未加载，无法查看应用详情' });
       return;
     }
     const exe = inferExePath(a);
@@ -180,21 +180,21 @@
             <div class="un-detail-intro-loading">正在读取本地简介…</div>
           </div>
           <div class="un-detail-intro-actions">
-            <button class="btn btn-secondary btn-small" data-role="fetch" type="button">获取AI简介</button>
-            <button class="btn btn-secondary btn-small" data-role="pick" type="button">选择模型</button>
+            <span data-role="fetch">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '获取AI简介' })}</span>
+            <span data-role="pick">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '选择模型' })}</span>
           </div>
         </section>`,
       footerClass: 'pw-footer',
       footerHtml: `
         <span class="model-picker-spacer"></span>
-        <button class="btn btn-primary" data-role="doneBtn" type="button">关闭</button>`,
+        <span data-role="doneBtn">${ds.ui.buttonHtml({ variant: 'primary', text: '关闭' })}</span>`,
     });
 
     const body = ctrl.body;
     ctrl.footer.querySelector('[data-role="doneBtn"]').addEventListener('click', () => ctrl.close('btn'));
     const introEl = body.querySelector('[data-role="intro"]');
-    const fetchBtn = body.querySelector('[data-role="fetch"]');
-    const pickBtn = body.querySelector('[data-role="pick"]');
+    const fetchBtn = body.querySelector('[data-role="fetch"] button');
+    const pickBtn = body.querySelector('[data-role="pick"] button');
     const item = { name: a.displayName, publisher: a.publisher || '', version: a.displayVersion || '' };
 
     // 本地简介：命中即显示，并标明来源；未命中给出可点的 AI 入口
@@ -254,10 +254,10 @@
     pickBtn.addEventListener('click', () => {
       if (window.modelpicker?.open) {
         Promise.resolve(window.modelpicker.open('uninstallapp')).catch((e) => {
-          window.app?.toast?.('error', '打开模型选择器失败：' + ((e && e.message) || e));
+          ds.ui.message({ type: 'error', text: '打开模型选择器失败：' + ((e && e.message) || e) });
         });
       } else {
-        window.app?.toast?.('warning', '模型选择暂不可用');
+        ds.ui.message({ type: 'warning', text: '模型选择暂不可用' });
       }
     });
   }
@@ -417,9 +417,9 @@
 
   function appsPagerHtml(cur, pages) {
     return `<div class="finder-pager">
-      <button type="button" class="btn btn-secondary btn-small" data-un-pg="prev" ${cur <= 1 ? 'disabled' : ''}>上一页</button>
+      <span data-un-pg="prev">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '上一页', disabled: cur <= 1 })}</span>
       <span class="finder-pager-info">第 ${cur} / ${pages} 页 · 每页 ${APPS_PAGE_SIZE} 项</span>
-      <button type="button" class="btn btn-secondary btn-small" data-un-pg="next" ${cur >= pages ? 'disabled' : ''}>下一页</button>
+      <span data-un-pg="next">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '下一页', disabled: cur >= pages })}</span>
     </div>`;
   }
 
@@ -462,38 +462,17 @@
           : '<div class="finder-empty">没有枚举到已安装程序</div>';
         return;
       }
-      if (degraded) window.app?.toast?.('warning', resp.data.degradedReason || '部分卸载键不可读，列表可能不完整');
+      if (degraded) ds.ui.message({ type: 'warning', text: resp.data.degradedReason || '部分卸载键不可读，列表可能不完整' });
       // 新一轮枚举 = 新的「最近一次扫描结果」，回到首页（同 finder 重扫复位）
       appsPage = 1;
       renderAppList();
     } catch (e) {
       listEl.innerHTML = `<div class="finder-empty">枚举失败：${esc(String(e.message || e))}</div>`;
-      window.app?.toast?.('error', '枚举失败: ' + (e.message || e));
+      ds.ui.message({ type: 'error', text: '枚举失败: ' + (e.message || e) });
     } finally {
       finishBusyBar();
       enumerating = false;
     }
-  }
-
-  // P1-D6（2026-10-01）：修改/修复按钮灰化口径——
-  //   修改：要有 ModifyPath 且未声明 NoModify；修复：要有 ModifyPath 且未声明 NoRepair。
-  //   两类"灰"必须分清：没命令行是"我们没得跑"，声明位是"程序自己说不行"。
-  function modifyBtnAttr(a) {
-    if (!a.modifyPath) return ' disabled data-tip="没有 ModifyPath，无法执行修改/修复"';
-    return '';
-  }
-  function noModifyAttr(a) {
-    return a.noModify ? ' disabled data-tip="该程序声明不支持更改（NoModify）"' : '';
-  }
-  function noRepairAttr(a) {
-    return a.noRepair ? ' disabled data-tip="该程序声明不支持修复（NoRepair）"' : '';
-  }
-  // P1-D6：NoRemove=1 是 ARP 声明「不许卸载」，与"没有 UninstallString"是两回事，
-  // 文案分开写，别让用户以为是我们没做。
-  function noRemoveAttr(a) {
-    if (!a.uninstallString) return ' disabled data-tip="没有 UninstallString，无法调用原厂卸载器"';
-    if (a.noRemove) return ' disabled data-tip="该程序声明不可卸载（NoRemove），系统安装策略禁止移除"';
-    return '';
   }
 
   // 用户应用（传统 Win32）：三个卸载注册表根合并，HiBit「程序名」83 项的口径
@@ -516,9 +495,9 @@
           </div>
         </div>
         <div class="row-card-actions">
-          <button class="btn btn-secondary btn-small" data-un-app="${esc(a.id)}"${noRemoveAttr(a)}>卸载</button>
-          <button class="btn btn-secondary btn-small" data-un-modify="${esc(a.id)}"${modifyBtnAttr(a)}${noModifyAttr(a)}>修改</button>
-          <button class="btn btn-secondary btn-small" data-un-repair="${esc(a.id)}"${modifyBtnAttr(a)}${noRepairAttr(a)}>修复</button>
+          <span data-un-app="${esc(a.id)}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '卸载', disabled: !a.uninstallString || !!a.noRemove, tip: !a.uninstallString ? '没有 UninstallString，无法调用原厂卸载器' : (a.noRemove ? '该程序声明不可卸载（NoRemove），系统安装策略禁止移除' : '') })}</span>
+          <span data-un-modify="${esc(a.id)}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '修改', disabled: !a.modifyPath || !!a.noModify, tip: !a.modifyPath ? '没有 ModifyPath，无法执行修改/修复' : (a.noModify ? '该程序声明不支持更改（NoModify）' : '') })}</span>
+          <span data-un-repair="${esc(a.id)}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '修复', disabled: !a.modifyPath || !!a.noRepair, tip: !a.modifyPath ? '没有 ModifyPath，无法执行修改/修复' : (a.noRepair ? '该程序声明不支持修复（NoRepair）' : '') })}</span>
         </div>
       </div>`).join('');
     // 未显示的部分必须写在脸上：措辞按「本页」而非「剩余」，末页也要成立
@@ -531,18 +510,6 @@
       <div class="un-app-list-head"><span>程序<span class="page-summary">共 ${total} 个应用</span></span></div>
       <div class="un-app-list">${rows}</div>
       ${more}${pages > 1 ? appsPagerHtml(appsPage, pages) : ''}`;
-  }
-
-  // Windows 应用（Appx）卸载按钮的禁用属性。判据只有一条 `removable === false`（后端把
-  // staged 与全用户预配两类都折进这个布尔位，差别写在 reason 里随带；NonRemovable 的包
-  // 在枚举侧就被过滤掉，根本不进列表），理由文案取后端原话、缺省才兜底。
-  // F4a1-L12：原先这份函数声明嵌在 renderWindowsApps 的箭头函数体中段，读起来像漏了闭合。
-  function uninstallBlockAttr(a) {
-    if (!a || a.removable === false) {
-      const reason = a && a.reason ? a.reason : '系统声明的不可移除包';
-      return ` disabled data-tip="${esc(reason)}"`;
-    }
-    return '';
   }
 
   // Windows 应用（Appx）：按 HiBit 口径分「第三方应用 / Windows 应用」两组。
@@ -570,7 +537,7 @@
             </div>
           </div>
           <div class="row-card-actions">
-            <button class="btn btn-secondary btn-small" data-un-app="${esc(a.id)}"${uninstallBlockAttr(a)}>卸载</button>
+            <span data-un-app="${esc(a.id)}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '卸载', disabled: !a || a.removable === false, tip: !a || a.removable === false ? ((a && a.reason) || '系统声明的不可移除包') : '' })}</span>
           </div>
         </div>`).join('');
       return `<div class="finder-group-header"><span>${title} · ${list.length} 项</span></div>
@@ -663,7 +630,7 @@
     let probe = null;
     try { probe = await check(); } catch (e) { probe = null; }
     if (probe && probe.success === false) {
-      window.app?.toast?.('warning', '系统还原点检查未通过（系统还原可能未启用），将继续卸载');
+      ds.ui.message({ type: 'warning', text: '系统还原点检查未通过（系统还原可能未启用），将继续卸载' });
       finishBusyBar();
       return;
     }
@@ -672,12 +639,12 @@
     try {
       const cr = await create();
       if (cr && cr.success) {
-        window.app?.toast?.('success', '系统还原点已创建，开始卸载');
+        ds.ui.message({ type: 'success', text: '系统还原点已创建，开始卸载' });
       } else {
-        window.app?.toast?.('warning', '还原点创建失败，将继续卸载: ' + ((cr && cr.message) || '原因未知'));
+        ds.ui.message({ type: 'warning', text: '还原点创建失败，将继续卸载: ' + ((cr && cr.message) || '原因未知') });
       }
     } catch (e) {
-      window.app?.toast?.('warning', '还原点创建失败，将继续卸载: ' + (e.message || e));
+      ds.ui.message({ type: 'warning', text: '还原点创建失败，将继续卸载: ' + (e.message || e) });
     } finally {
       finishBusyBar();
     }
@@ -703,7 +670,7 @@
           : '卸载是不可逆操作；完成后 Trim 会自动复查卸载结果并提供残留扫描。'
       );
     } catch (e) {
-      window.app?.toast?.('error', '确认框打开失败：' + ((e && e.message) || e));
+      ds.ui.message({ type: 'error', text: '确认框打开失败：' + ((e && e.message) || e) });
       return;
     }
     if (!ok) return;
@@ -725,39 +692,39 @@
         if (d.exitCode == null) {
           // R2b-M34：AppX 超时是独立结局（移除由 Appx Deployment Service 承接，结果未确认），
           // 不是失败 —— 不能播「已移除」，也不能进「卸载失败」分支。
-          window.app?.toast?.('warning', d.message || '移除请求超时，结果未确认（未强制终止厂商侧操作）');
+          ds.ui.message({ type: 'warning', text: d.message || '移除请求超时，结果未确认（未强制终止厂商侧操作）' });
         } else {
-          window.app?.toast?.('success', `「${app.displayName}」已移除`);
+          ds.ui.message({ type: 'success', text: `「${app.displayName}」已移除` });
         }
       } else if (d.elevationDeclined) {
         // R9/J6（2026-10-15）：用户拒绝了 UAC —— 卸载器从未启动。本分支必须排在
         // null 分支之前：新回执的 exitCode 同为 null，晚一步就会被「等待卸载器超时」吞掉。
-        window.app?.toast?.('info', d.message || '已取消：系统权限请求被拒绝，卸载器没有启动');
+        ds.ui.message({ type: 'info', text: d.message || '已取消：系统权限请求被拒绝，卸载器没有启动' });
       } else if (d.exitCode == null) {
         // 审查 M-07 订正：后端硬等待超时（UninstallerWait::TimedOut）时 exitCode 为 null，
         // 而 watch_uninstaller 只要卸载键消失就立刻返回 stillListed=false——**不代表
         // 卸载器退出了**。若继续往下走分支链，这里会落到 usedSilent 的「静默卸载完成」
         // 并照样打开残留窗，把「进程可能还在跑」播报成「已完成」。超时必须最先判，
         // 且只播报后端那句如实结论，不在这里合成「成功/仍在列表中」的结论。
-        window.app?.toast?.('warning', d.message || '等待卸载器超时，卸载状态未知（未强制终止）');
+        ds.ui.message({ type: 'warning', text: d.message || '等待卸载器超时，卸载状态未知（未强制终止）' });
       } else if (d.watchTimedOut) {
         // R2b-M31：监视预算用尽 ≠ 已执行完毕 —— 主进程带码退出，但其派生的提权接力/
         // 家族进程在预算内没绝迹，卸载器可能仍在写盘；不能走 usedSilent 的成功分支。
         // R2b-M02：后端按 watchFamily 分清「确认仍在运行」与「无法确认」——有 message 就播原文，
         // 兜底文案也只按档位陈述事实，不在这里合成「仍在运行」的结论。
-        window.app?.toast?.('warning', d.message || (d.watchFamily === 'running'
+        ds.ui.message({ type: 'warning', text: d.message || (d.watchFamily === 'running'
           ? '监视预算用尽：仍检测到本次卸载器的进程在运行（未强制终止）'
-          : '监视预算用尽：未能确认卸载器是否已结束（未强制终止）'));
+          : '监视预算用尽：未能确认卸载器是否已结束（未强制终止）') });
       } else if (d.stillListed) {
-        window.app?.toast?.('warning', `卸载器已退出，但该程序仍在卸载列表中${meaning}。可稍后再试一次卸载`);
+        ds.ui.message({ type: 'warning', text: `卸载器已退出，但该程序仍在卸载列表中${meaning}。可稍后再试一次卸载` });
       } else if (Number(d.exitCode) === 3010) {
-        window.app?.toast?.('success', '卸载完成，需重启系统以完成清理（重启前部分残留可能仍在）');
+        ds.ui.message({ type: 'success', text: '卸载完成，需重启系统以完成清理（重启前部分残留可能仍在）' });
       } else if (d.fellBack) {
-        window.app?.toast?.('success', '静默卸载未完成，已回退原厂卸载界面并执行完毕，可以继续扫描残留');
+        ds.ui.message({ type: 'success', text: '静默卸载未完成，已回退原厂卸载界面并执行完毕，可以继续扫描残留' });
       } else if (d.usedSilent) {
-        window.app?.toast?.('success', '静默卸载完成，可以继续扫描残留');
+        ds.ui.message({ type: 'success', text: '静默卸载完成，可以继续扫描残留' });
       } else {
-        window.app?.toast?.('success', '卸载完成，可以继续扫描残留');
+        ds.ui.message({ type: 'success', text: '卸载完成，可以继续扫描残留' });
       }
       await loadApps();
       // 审查 M-07 订正：超时态**不**自动开残留副窗——卸载器可能还在写盘，
@@ -769,7 +736,7 @@
         // R9/J6：拒权回执的 exitCode 同为 null，但它不是超时——卸载器从未启动，
         // 「请等卸载器自行结束」对它不成立；同样不自动开残留副窗（J6）。
         if (d.elevationDeclined) return;
-        window.app?.toast?.('info', '请等卸载器自行结束后再扫描残留；也可重启系统后重试');
+        ds.ui.message({ type: 'info', text: '请等卸载器自行结束后再扫描残留；也可重启系统后重试' });
         return;
       }
       // v0.7.0 用户拍板：卸载完成后弹的就是残留副窗（面板不再留在主窗里）。
@@ -780,8 +747,8 @@
       // P1-D1（2026-10-01）：对齐 Geek msgUninstallFailed 的语义——失败后一句话把两件事
       // 说清：卸载没成 + 已存在的残留仍可清。只改呈现：不自动扫、不预勾选任何删除项，
       // 用户仍要点「重新扫描」并逐项确认（与成功路径同一套候选/勾选/确认链）。
-      window.app?.toast?.('error', '卸载失败: ' + (e.message || e));
-      window.app?.toast?.('info', '卸载程序没有执行完成；它已存在的文件与注册表项不会被自动改动——可点「重新扫描」清点残留后逐项确认删除');
+      ds.ui.message({ type: 'error', text: '卸载失败: ' + (e.message || e) });
+      ds.ui.message({ type: 'info', text: '卸载程序没有执行完成；它已存在的文件与注册表项不会被自动改动——可点「重新扫描」清点残留后逐项确认删除' });
     } finally {
       finishBusyBar();
       running = false;
@@ -805,7 +772,7 @@
         '取消'
       );
     } catch (e) {
-      window.app?.toast?.('error', '确认框打开失败：' + ((e && e.message) || e));
+      ds.ui.message({ type: 'error', text: '确认框打开失败：' + ((e && e.message) || e) });
       return;
     }
     if (!ok) return;
@@ -815,9 +782,9 @@
       const resp = await window.api.uninstall.modify(appId, mode);
       if (!resp.success) throw new Error(resp.message || `${label}失败`);
       const code = resp.data && resp.data.exitCode;
-      window.app?.toast?.(code === 0 ? 'success' : 'info', `${label}程序已退出（退出码 ${code ?? '未知'}）`);
+      ds.ui.message({ type: code === 0 ? 'success' : 'info', text: `${label}程序已退出（退出码 ${code ?? '未知'}）` });
     } catch (e) {
-      window.app?.toast?.('error', `${label}失败: ` + (e.message || e));
+      ds.ui.message({ type: 'error', text: `${label}失败: ` + (e.message || e) });
     } finally {
       finishBusyBar();
       running = false;
@@ -922,11 +889,11 @@
     try {
       resp = await window.api.uninstall.reportGet(batchId);
     } catch (e) {
-      window.app?.toast?.('error', '报告读取失败: ' + (e.message || e));
+      ds.ui.message({ type: 'error', text: '报告读取失败: ' + (e.message || e) });
       return;
     }
     if (!resp || !resp.success) {
-      window.app?.toast?.('error', (resp && resp.message) || '报告读取失败');
+      ds.ui.message({ type: 'error', text: (resp && resp.message) || '报告读取失败' });
       return;
     }
     const body = ctrl.body;
@@ -942,7 +909,7 @@
           <td><span class="finder-path-text" data-tip="${esc(d.target || '')}">${esc(d.target || '—')}</span></td>
           <td><span class="finder-name-text" style="opacity:.8">${esc(d.message || '')}</span></td>
         </tr>`).join('')}</tbody></table>` : '<div class="finder-empty">该批次没有明细记录。</div>'}
-      <div style="margin-top:10px"><button class="btn btn-secondary btn-small" data-report-back type="button">← 返回报告列表</button></div>`;
+      <div style="margin-top:10px"><span data-report-back>${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '← 返回报告列表' })}</span></div>`;
     body.querySelector('[data-report-back]').addEventListener('click', () => renderReportList(ctrl));
   }
 
@@ -953,7 +920,7 @@
       title: '残留清理报告',
       bodyHtml: '<div class="finder-empty">正在读取报告列表…</div>',
       footerClass: 'pw-footer',
-      footerHtml: '<button class="btn btn-secondary" data-role="doneBtn" type="button">关闭</button>'
+      footerHtml: '<span data-role="doneBtn">' + ds.ui.buttonHtml({ variant: 'secondary', text: '关闭' }) + '</span>'
     });
     ctrl.footer.querySelector('[data-role="doneBtn"]').addEventListener('click', closeReportModal);
     renderReportList(ctrl);
@@ -968,12 +935,12 @@
     try {
       const r = await window.api.residueWindow.openWindow(appId || '');
       if (r && r.success === false) {
-        window.app?.toast?.('error', r.message || '打开残留扫描窗口失败');
+        ds.ui.message({ type: 'error', text: r.message || '打开残留扫描窗口失败' });
         return false;
       }
       return true;
     } catch (e) {
-      window.app?.toast?.('error', '打开残留扫描窗口失败: ' + ((e && e.message) || e));
+      ds.ui.message({ type: 'error', text: '打开残留扫描窗口失败: ' + ((e && e.message) || e) });
       return false;
     }
   }
@@ -1006,18 +973,18 @@
       // 新页的图标与体积由 renderAppList 重新起一轮补全。
       const pg = e.target.closest('[data-un-pg]');
       if (pg) {
-        if (pg.disabled) return;
+        if (pg.querySelector('button')?.disabled) return;
         const pages = Math.max(1, Math.ceil(apps.length / APPS_PAGE_SIZE));
         appsPage = Math.min(Math.max(1, appsPage + (pg.dataset.unPg === 'prev' ? -1 : 1)), pages);
         renderAppList();
         return;
       }
       const btn = e.target.closest('[data-un-app]');
-      if (btn && !btn.disabled) runUninstall(btn.dataset.unApp).catch(e => window.app?.toast?.('error', '卸载失败: ' + ((e && e.message) || e)));
+      if (btn && !btn.querySelector('button')?.disabled) runUninstall(btn.dataset.unApp).catch(e => ds.ui.message({ type: 'error', text: '卸载失败: ' + ((e && e.message) || e) }));
       const mod = e.target.closest('[data-un-modify]');
-      if (mod && !mod.disabled) runModify(mod.dataset.unModify, 'modify').catch(e => window.app?.toast?.('error', '修改失败: ' + ((e && e.message) || e)));
+      if (mod && !mod.querySelector('button')?.disabled) runModify(mod.dataset.unModify, 'modify').catch(e => ds.ui.message({ type: 'error', text: '修改失败: ' + ((e && e.message) || e) }));
       const rep = e.target.closest('[data-un-repair]');
-      if (rep && !rep.disabled) runModify(rep.dataset.unRepair, 'repair').catch(e => window.app?.toast?.('error', '修复失败: ' + ((e && e.message) || e)));
+      if (rep && !rep.querySelector('button')?.disabled) runModify(rep.dataset.unRepair, 'repair').catch(e => ds.ui.message({ type: 'error', text: '修复失败: ' + ((e && e.message) || e) }));
       // 应用详情（二级页）：点卡片本体打开。三个按钮都先被上面的分支接走并 return 了吗？
       // 没有 —— 它们是独立 if，会继续往下走，所以这里必须排除按钮内部点击，
       // 否则「点卸载」会连带弹出详情页。

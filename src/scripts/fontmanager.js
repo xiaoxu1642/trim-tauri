@@ -119,7 +119,7 @@
       try {
         await saveConfig();
         applyToRoot();
-        window.app?.toast('success', `已应用：${settings.family} · 字重 ${settings.weight} · 字号 ${settings.size}px`);
+        ds.ui.message({ type: 'success', text: `已应用：${settings.family} · 字重 ${settings.weight} · 字号 ${settings.size}px` });
       } catch (e) {
         settings = { ...appliedSettings };
         modal.select.value = settings.family;
@@ -128,8 +128,8 @@
         applyToRoot();
         renderSelect();
         renderPreview();
-        window.app?.toast('error', '应用失败：字体配置未保存，重启后会恢复原设置（'
-          + ((e && e.message) || e) + '）');
+        ds.ui.message({ type: 'error', text: '应用失败：字体配置未保存，重启后会恢复原设置（'
+          + ((e && e.message) || e) + '）' });
       }
     });
     // 「恢复默认」：把预览区和设置都改回默认（尚未全局应用，需再点「应用」）
@@ -139,10 +139,10 @@
       modal.sizeInput.value = String(SIZE_BASE);
       renderSelect();
       renderPreview();
-      window.app?.toast('info', '已重置为默认：微软雅黑 · 400 字重 · 16px，点击「应用」生效');
+      ds.ui.message({ type: 'info', text: '已重置为默认：微软雅黑 · 400 字重 · 16px，点击「应用」生效' });
     });
     modal.importBtn.addEventListener('click', async () => {
-      if (!window.api?.fonts?.importFont) { window.app?.toast('warning', '当前环境不支持导入字体'); return; }
+      if (!window.api?.fonts?.importFont) { ds.ui.message({ type: 'warning', text: '当前环境不支持导入字体' }); return; }
       modal.importBtn.disabled = true;
       try {
         const resp = await window.api.fonts.importFont();
@@ -153,31 +153,37 @@
           renderSelect();
           renderPreview();
           refreshDeleteBtn();
-          window.app?.toast('success', `已导入字体「${resp.data.family}」，预览下方效果，点击「应用」生效`);
+          ds.ui.message({ type: 'success', text: `已导入字体「${resp.data.family}」，预览下方效果，点击「应用」生效` });
         } else if (resp && resp.canceled) {
           // 用户取消选择，不做任何处理
         } else {
-          window.app?.toast('error', (resp && resp.message) || '导入字体失败');
+          ds.ui.message({ type: 'error', text: (resp && resp.message) || '导入字体失败' });
         }
       } catch (e) {
-        window.app?.toast('error', `导入字体异常：${e.message}`);
+        ds.ui.message({ type: 'error', text: `导入字体异常：${e.message}` });
       } finally {
         modal.importBtn.disabled = false;
       }
     });
     modal.delBtn.addEventListener('click', async () => {
-      if (!window.api?.fonts?.removeImported) { window.app?.toast('warning', '当前环境不支持删除字体'); return; }
+      if (!window.api?.fonts?.removeImported) { ds.ui.message({ type: 'warning', text: '当前环境不支持删除字体' }); return; }
       if (!fontList.some(f => f.imported)) return;
       // 审查 v2-M2：原先用原生 window.confirm，绕过统一危险确认（红色样式 + 默认焦点在取消）。
       // 注意 confirmDanger 的签名是 (title, message, confirmText, cancelText, dangerHint)，
       // **不是**对象 + onOk —— 按对象写法会把对象当成 title 且回调永不执行。
-      const ok = await window.app?.confirmDanger?.(
-        '删除已导入字体',
-        `确定删除已导入字体「${importedFamily}」吗？本地副本将一并删除（不影响原始文件），界面将回退到默认系统字体（微软雅黑）。`,
-        '仍然执行',
-        '取消',
-        '删除后无法从应用内恢复该字体副本。'
-      );
+      let ok;
+      try {
+        ok = await window.app?.confirmDanger?.(
+          '删除已导入字体',
+          `确定删除已导入字体「${importedFamily}」吗？本地副本将一并删除（不影响原始文件），界面将回退到默认系统字体（微软雅黑）。`,
+          '仍然执行',
+          '取消',
+          '删除后无法从应用内恢复该字体副本。'
+        );
+      } catch (e) {
+        ds.ui.message({ type: 'error', text: '确认操作失败：' + ((e && e.message) || e) });
+        return;
+      }
       if (!ok) return;
       try {
         const resp = await window.api.fonts.removeImported();
@@ -199,16 +205,16 @@
           // 先落盘、再决定发哪条提示，不能让「已删除」的成功提示压在写盘失败之上。
           try {
             await saveConfig();
-            window.app?.toast('success', '已删除导入字体');
+            ds.ui.message({ type: 'success', text: '已删除导入字体' });
           } catch (e) {
-            window.app?.toast('warning', '已删除导入字体，但回退的字体配置未保存，重启后可能仍指向该字体（'
-              + ((e && e.message) || e) + '）');
+            ds.ui.message({ type: 'warning', text: '已删除导入字体，但回退的字体配置未保存，重启后可能仍指向该字体（'
+              + ((e && e.message) || e) + '）' });
           }
         } else {
-          window.app?.toast('error', (resp && resp.message) || '删除导入字体失败');
+          ds.ui.message({ type: 'error', text: (resp && resp.message) || '删除导入字体失败' });
         }
       } catch (e) {
-        window.app?.toast('error', `删除字体异常：${e.message}`);
+        ds.ui.message({ type: 'error', text: `删除字体异常：${e.message}` });
       }
     });
   }
@@ -236,7 +242,7 @@
         const msg = (resp && resp.message) || '读取字体配置失败';
         window.app?.log?.('warn', `字体配置读取失败：${msg}`);
         if (!silent) {
-          window.app?.toast('error', msg);
+          ds.ui.message({ type: 'error', text: msg });
           if (modal?.tip) modal.tip.textContent = msg;
         }
         return;
@@ -259,7 +265,7 @@
         }
       }
     } catch (e) {
-      if (!silent) window.app?.toast('error', '读取字体配置失败');
+      if (!silent) ds.ui.message({ type: 'error', text: '读取字体配置失败' });
       return;
     }
     if (modal) {
@@ -279,7 +285,7 @@
       applyToRoot();
     } catch (e) {
       window.app?.log?.('error', `字体恢复失败，已用默认字体：${(e && e.message) || e}`);
-      window.app?.toast?.('error', '字体恢复失败，已用默认字体');
+      ds.ui.message({ type: 'error', text: '字体恢复失败，已用默认字体' });
     }
   }
 

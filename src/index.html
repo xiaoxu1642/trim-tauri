@@ -1442,18 +1442,7 @@
   <!-- 通知层 -->
   <div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="false"></div>
 
-  <!-- 使用说明弹窗（显示 readme.md） -->
-  <div class="usage-backdrop" id="usageBackdrop" style="display:none">
-    <div class="usage-modal" role="dialog" aria-modal="true" aria-labelledby="usageTitle">
-      <div class="usage-header">
-        <h2 id="usageTitle">使用说明</h2>
-        <button class="usage-close" id="btnUsageClose" type="button" data-tip="关闭" aria-label="关闭">&times;</button>
-      </div>
-      <div class="usage-body markdown-body" id="usageBody">
-        <div class="empty-state"><p>正在加载使用说明…</p></div>
-      </div>
-    </div>
-  </div>
+  <!-- 使用说明弹窗由 app.js 的 window.modal.create 动态生成（id=usageBackdrop），不再有静态节点。 -->
 
   <!-- v3.7.0 议题五：渲染脚本按需加载（清单见 app.js 的 PAGE_SCRIPTS / IDLE_SCRIPTS，字节由门禁现算）。
        硬约束：tauri-api.js 是 body 末尾第一个脚本、splash.js 第二（F3-L06 统一口径）；

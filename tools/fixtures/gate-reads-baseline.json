@@ -30,7 +30,7 @@
     "check-ps-extraction": "842c51ea10d3b307",
     "check-html-contract": "da877b2f4f947020",
     "check-csp-consistency": "28a811b4ade815c8",
-    "check-a11y": "e076823adb8ba408",
+    "check-a11y": "701c2569266cd987",
     "check-native-hygiene": "ec651b25f8deca7a",
     "check-handle-lifecycle": "02b1b39a04ac7489",
     "check-comment-coords": "6fff15c052161c3a",
@@ -82,7 +82,7 @@
     "check-gate-roster": "9f22cf7a23487a79",
     "check-delete-root-guard": "19758d7851376a0e",
     "check-ignored-isolation": "7c78ef04920774af",
-    "check-async-exits": "d0ef6d3ef5513994",
+    "check-async-exits": "871b27d4d9657cde",
     "check-degraded-consumption": "3df6645fd2b8b148",
     "check-test-sandbox": "7111cb54a357bb89",
     "check-finder-scan-notes": "d353cb678acc30e3",
@@ -549,5 +549,5 @@
       "M-12"
     ]
   },
-  "bodyHash": "7d30cf3e462bc8d7"
+  "bodyHash": "9982f879ee706422"
 }

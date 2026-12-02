@@ -86,7 +86,7 @@
         }
         throw new Error((resp && resp.message) || '读取失败');
       } catch (e) {
-        window.app?.toast('error', '读取内存信息失败：' + e.message);
+        ds.ui.message({ type: 'error', text: '读取内存信息失败：' + e.message });
       }
     } else {
       // 浏览器预览模式模拟
@@ -188,8 +188,8 @@
         ${REGIONS.map(r => {
           // N1（2026-09-14）：顽固软件治理卡片的唯一动作「立即结束进程」走专杀脚本（一次性）
           const action = r.kind === 'stubborn'
-            ? `<button class="btn btn-secondary btn-small mem-region-clean" data-clean="${r.id}" type="button">立即结束进程</button>`
-            : `<button class="btn btn-secondary btn-small mem-region-clean" data-clean="${r.id}" type="button">清理该项</button>`;
+            ? `<span data-clean="${r.id}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '立即结束进程' })}</span>`
+            : `<span data-clean="${r.id}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '清理该项' })}</span>`;
           return `
           <div class="mem-region-row row-card" data-id="${r.id}" role="group" tabindex="0" aria-label="${window.ds.escAttr(r.name)} 区域说明">
             <label class="mem-check" data-tip="勾选后可清理该区域">
@@ -202,7 +202,7 @@
               <div class="mem-region-desc">${escapeHtml(r.desc)}</div>
             </div>
             <div class="row-card-actions">
-              <button class="btn btn-secondary btn-small mem-region-intro" data-intro="${r.id}" type="button" data-tip="查看该区域的详细简介">简介</button>
+              <span data-intro="${r.id}" data-tip="查看该区域的详细简介">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '简介' })}</span>
               ${action}
             </div>
           </div>`;
@@ -218,7 +218,7 @@
       });
     });
     // 单项清理
-    root.querySelectorAll('.mem-region-clean').forEach(btn => {
+    root.querySelectorAll('[data-clean]').forEach(btn => {
       btn.addEventListener('click', () => withMemBusy(() => runClean([btn.dataset.clean])));
     });
     // 简介入口（F4a1-L09）：行内已有勾选框与操作钮，整行若再扮 role=button 会把子件
@@ -228,7 +228,7 @@
       const r = REGIONS.find(x => x.id === id);
       if (r) showRegionIntro(r);
     };
-    root.querySelectorAll('.mem-region-intro').forEach(btn => {
+    root.querySelectorAll('[data-intro]').forEach(btn => {
       btn.addEventListener('click', () => openIntro(btn.dataset.intro));
     });
     root.querySelectorAll('.mem-region-row').forEach(row => {
@@ -270,7 +270,7 @@
         <div data-role="introMount"></div>`,
       footerHtml: `
         <span class="model-picker-spacer"></span>
-        <button class="btn btn-primary" data-role="closeBtn" type="button">关闭</button>`
+        <span data-role="closeBtn">${ds.ui.buttonHtml({ variant: 'primary', text: '关闭' })}</span>`
     });
     ctrl.footer.querySelector('[data-role="closeBtn"]').addEventListener('click', () => ctrl.close());
 
@@ -295,14 +295,14 @@
   let memBusy = false;
   function withMemBusy(fn) {
     if (memBusy) {
-      window.app?.toast('warning', '上一次操作尚未结束，请等待完成');
+      ds.ui.message({ type: 'warning', text: '上一次操作尚未结束，请等待完成' });
       return;
     }
     memBusy = true;
     Promise.resolve().then(fn).finally(() => { memBusy = false; }).catch((e) => {
       // A2-M04：finally 只负责解锁；reject 必须有自己的可见出口，不能落全局静默日志。
       const msg = (e && e.message) || String(e);
-      window.app?.toast?.('error', '操作未完成：' + msg);
+      ds.ui.message({ type: 'error', text: '操作未完成：' + msg });
       window.app?.log?.('warn', '内存页操作未完成：' + msg);
     });
   }
@@ -311,7 +311,7 @@
     const requested = items || REGIONS.filter(r => r.checked).map(r => r.id);
     const selected = REGIONS.filter(r => requested.includes(r.id));
     if (!selected.length) {
-      window.app?.toast('warning', '请先勾选要清理的内存区域');
+      ds.ui.message({ type: 'warning', text: '请先勾选要清理的内存区域' });
       return;
     }
     const memSel = selected.filter(r => r.kind !== 'stubborn');
@@ -336,17 +336,17 @@
       if (!ok) return;
     }
     if (!window.api?.memory) {
-      window.app?.toast('warning', '预览模式不支持实际清理');
+      ds.ui.message({ type: 'warning', text: '预览模式不支持实际清理' });
       return;
     }
-    window.app?.toast('info', '正在清理内存…');
+    ds.ui.message({ type: 'info', text: '正在清理内存…' });
     try {
       const resp = await window.api.memory.clean(list);
       // 复核 N1（提权半闭环，2026-09-16）：服务端已拦非管理员请求并回传 needAdmin，
       // 渲染层必须给出提权入口，否则用户卡死在「需要权限」无路可走（对齐 runtimes 范式）
       if (resp && resp.needAdmin) {
         const elevated = await window.app?.requestElevation?.('内存清理需要管理员权限才能释放系统级缓存。');
-        if (elevated) window.app?.toast('info', '已获得管理员权限，请重新点击「开始清理」');
+        if (elevated) ds.ui.message({ type: 'info', text: '已获得管理员权限，请重新点击「开始清理」' });
         return;
       }
       // 部分成功：后端在 ok_count>0 时即 success=true；这里兜底——只要 data 里有 results，就逐项展示
@@ -372,18 +372,18 @@
         const accepted = Number.isFinite(Number(resp.acceptedItems)) ? Number(resp.acceptedItems) : list.length;
         const parts = [`内存清理${resp.success ? '完成' : '未成功'}：释放 ${freedTxt}`, `受理 ${accepted} 项`, `成功 ${okCount} 项`];
         if (failCount) parts.push(`${failCount} 项失败${note ? '：' + note : ''}`);
-        window.app?.toast(tier, parts.join('，'));
+        ds.ui.message({ type: tier, text: parts.join('，') });
         window.app?.log(tier === 'error' ? 'warn' : 'info', parts.join('，'));
         const dropped = Number(resp.droppedItems);
         if (Number.isFinite(dropped) && dropped > 0) {
-          window.app?.toast('warning', `${dropped} 项形状不合未参与清理`);
+          ds.ui.message({ type: 'warning', text: `${dropped} 项形状不合未参与清理` });
         }
         await loadInfo();
         return;
       }
       throw new Error((resp && resp.message) || '清理失败');
     } catch (e) {
-      window.app?.toast('error', '内存清理失败：' + e.message);
+      ds.ui.message({ type: 'error', text: '内存清理失败：' + e.message });
       window.app?.log('error', '内存清理异常: ' + e.message);
     }
   }
@@ -391,7 +391,7 @@
   // 顽固软件专杀：结束 MuMu/UU远程/抖音/剪映/WPS/微软电脑管家 后台守护进程，结果右上角 toast + 回传日志
   async function runStubbornKill() {
     if (!window.api?.memory?.stubbornKill) {
-      window.app?.toast('warning', '预览模式不支持清理顽固软件');
+      ds.ui.message({ type: 'warning', text: '预览模式不支持清理顽固软件' });
       return;
     }
     // 审查 v2-M1：这条链路会结束前台进程（未保存的文档、渲染工程、游戏进度会丢），
@@ -407,13 +407,13 @@
       '此操作不可撤销，请先保存所有工作内容。'
     );
     if (!ok) return;
-    window.app?.toast('info', '正在专杀顽固软件后台进程…');
+    ds.ui.message({ type: 'info', text: '正在专杀顽固软件后台进程…' });
     try {
       const resp = await window.api.memory.stubbornKill();
       // 复核 N1：提权半闭环收口（同 memory:clean）
       if (resp && resp.needAdmin) {
         const elevated = await window.app?.requestElevation?.('顽固软件专杀需要管理员权限才能结束受保护的后台进程。');
-        if (elevated) window.app?.toast('info', '已获得管理员权限，请重新点击「立即结束进程」');
+        if (elevated) ds.ui.message({ type: 'info', text: '已获得管理员权限，请重新点击「立即结束进程」' });
         return;
       }
       // 回执对账（本轮附带修正）：后端 `stubborn_kill` 返回的是
@@ -429,7 +429,7 @@
         const skipped = num(d.skipped);
         if (killed === null || failed === null || skipped === null
             || !Array.isArray(d.leftover) || !Array.isArray(d.skippedDetail)) {
-          window.app?.toast('error', '顽固软件专杀回执字段不完整，未报告成功');
+          ds.ui.message({ type: 'error', text: '顽固软件专杀回执字段不完整，未报告成功' });
           window.app?.log('warn', '顽固软件专杀回执缺字段：' + JSON.stringify(d));
           return;
         }
@@ -442,23 +442,23 @@
           + (unreadable ? `，${unreadable} 个同名进程无法确认` : '');
         // 审查 v2-M1：被路径判定跳过的进程必须被看见，不能表现为「静默成功 0 个」
         if (resp.success === false) {
-          window.app?.toast('error', (resp && resp.message) || `${summary}；${failed} 个失败`);
+          ds.ui.message({ type: 'error', text: (resp && resp.message) || `${summary}；${failed} 个失败` });
         } else if (unreadable > 0) {
           // 镜像路径读不到 ≠ 没有残留：不能落 success
-          window.app?.toast('warning', `${summary}；有 ${unreadable} 个同名进程的镜像路径读不到，残留情况未知`);
+          ds.ui.message({ type: 'warning', text: `${summary}；有 ${unreadable} 个同名进程的镜像路径读不到，残留情况未知` });
           window.app?.log('warn', `顽固软件专杀：${unreadable} 个同名进程无法读取镜像路径，残留未确认`);
         } else if (skipped > 0) {
-          window.app?.toast('warning', `${summary}；${skipped} 个同名进程不在预期安装目录已跳过`);
+          ds.ui.message({ type: 'warning', text: `${summary}；${skipped} 个同名进程不在预期安装目录已跳过` });
           window.app?.log('warn', `顽固软件专杀跳过 ${skipped} 个同名进程：${skippedDetail.join('；')}`);
         } else {
-          window.app?.toast('success', summary);
+          ds.ui.message({ type: 'success', text: summary });
         }
         window.app?.log('info', `顽固软件专杀：已结束 ${killed} 个进程，失败 ${failed} 个，跳过 ${skipped} 个，剩余 ${leftover.join('、') || '无'}`);
         return;
       }
       throw new Error((resp && resp.message) || '专杀失败');
     } catch (e) {
-      window.app?.toast('error', '顽固软件专杀失败：' + e.message);
+      ds.ui.message({ type: 'error', text: '顽固软件专杀失败：' + e.message });
     }
   }
 
@@ -469,9 +469,9 @@
         const resp = await window.api.processManager.openWindow();
         if (resp && resp.success) return;
       }
-      window.app?.toast('warning', '进程管理窗口暂不可用');
+      ds.ui.message({ type: 'warning', text: '进程管理窗口暂不可用' });
     } catch (e) {
-      window.app?.toast('error', '打开进程管理窗口失败：' + e.message);
+      ds.ui.message({ type: 'error', text: '打开进程管理窗口失败：' + e.message });
     }
   }
 
@@ -483,14 +483,14 @@
       try {
         await loadInfo();
       } catch (e) {
-        window.app?.toast('error', '刷新内存信息失败：' + e.message);
+        ds.ui.message({ type: 'error', text: '刷新内存信息失败：' + e.message });
       }
     });
     $('btnMemProcesses')?.addEventListener('click', async () => {
       try {
         await openProcessManager();
       } catch (e) {
-        window.app?.toast('error', '打开进程管理窗口失败：' + e.message);
+        ds.ui.message({ type: 'error', text: '打开进程管理窗口失败：' + e.message });
       }
     });
     $('btnMemClean')?.addEventListener('click', () => { withMemBusy(() => runClean()); });
@@ -500,7 +500,7 @@
       try {
         await openProcessManager();
       } catch (e) {
-        window.app?.toast('error', '打开进程管理窗口失败：' + e.message);
+        ds.ui.message({ type: 'error', text: '打开进程管理窗口失败：' + e.message });
       }
     });
     // 进程管理窗口结束进程后，实时更新卡片中间的回显区
@@ -512,10 +512,10 @@
         if (window.modelpicker && typeof window.modelpicker.open === 'function') {
           await window.modelpicker.open('memoryclean');
         } else {
-          window.app?.toast('warning', '模型选择暂不可用，请稍后重试');
+          ds.ui.message({ type: 'warning', text: '模型选择暂不可用，请稍后重试' });
         }
       } catch (e) {
-        window.app?.toast('error', '打开模型选择失败：' + e.message);
+        ds.ui.message({ type: 'error', text: '打开模型选择失败：' + e.message });
       }
     });
     applyLayout();

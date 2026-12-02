@@ -892,11 +892,58 @@ function frozenRmConstants(code) {
   }
 
   if (appText) {
-    const usage = sliceBetween(appText, 'async function showUsageGuide()', 'function closeUsageGuide()');
-    const usageClose = sliceBetween(appText, 'function closeUsageGuide()', 'function escapeHtml');
-    if (!usage || !usage.includes('ds.focusTrap(')) g.fail('⑪ app.js 使用说明弹窗未接 ds.focusTrap（焦点陷阱缺失）');
-    if (!usage || !usage.includes("initialFocus: '#btnUsageClose'")) g.fail('⑪ app.js 使用说明弹窗未显式落初始焦点');
-    if (!usageClose || !usageClose.includes('usageTrap.release()')) g.fail('⑪ app.js 使用说明弹窗关闭未归还焦点');
+    const usage = sliceBetween(appText, 'async function showUsageGuide()', 'function escapeHtml');
+    const init = sliceBetween(appText, 'async function init()', '// 等待 DOM');
+    if (!usage) g.fail('⑪ app.js 使用说明切片锚点失效（showUsageGuide → escapeHtml）');
+    // 动态弹窗：检查真实执行语句，注释/字符串里的同名文本不算（stripComments 抹注释）。
+    const code = usage ? blankNonCode(usage, 'js', { keepStrings: true }) : '';
+    const initCode = init ? blankNonCode(init, 'js', { keepStrings: true }) : '';
+    const missing = [];
+    if (!/\bmodal\.create\s*\(/.test(code)) missing.push('未调用 window.modal.create');
+    for (const [key, needle] of [
+      ['弹窗 id', "id: 'usageBackdrop'"],
+      ['标题', "title: '使用说明'"],
+      ['正文类', "bodyClass: 'markdown-body'"],
+      ['初始焦点', "initialFocus: '.usage-close'"]
+    ]) {
+      if (!code.includes(needle)) missing.push(key + '缺失');
+    }
+    if (!code.includes('ctrl.body')) missing.push('未用 ctrl.body 承载正文');
+    if (!code.includes("getElementById('usageBackdrop') === ctrl.backdrop") || !code.includes('isConnected')) {
+      missing.push('异步回执缺少当前节点身份 + isConnected 双拦截');
+    }
+    if (!code.includes('ok !== true')) missing.push('openExternal 未严格判定 ok === true');
+    if (!initCode.includes("getElementById('btnUsageGuide')") || !initCode.includes('showUsageGuide')) {
+      missing.push('入口未接 showUsageGuide');
+    }
+    for (const stale of ['closeUsageGuide', 'usageTrap', 'btnUsageClose', 'usageBackdrop.style.display']) {
+      if (code.includes(stale)) missing.push('静态关闭残留：' + stale);
+    }
+    if (missing.length) g.fail('⑪ app.js 使用说明弹窗：' + missing.join('、'));
+
+    // 正反对照：合成样本验证判定不会自绿。
+    const GOOD = "await window.modal.create({ id: 'usageBackdrop', title: '使用说明', bodyClass: 'markdown-body', initialFocus: '.usage-close' }); " +
+      "const current = () => document.getElementById('usageBackdrop') === ctrl.backdrop && ctrl.backdrop.isConnected; " +
+      "if (r.ok !== true) toast(); ctrl.body.innerHTML = '';";
+    const BAD_NO_CALL = GOOD.replace('window.modal.create(', 'void 0 && (');
+    const BAD_FOCUS = GOOD.replace("initialFocus: '.usage-close'", "initialFocus: '#btnUsageClose'");
+    const BAD_CLOSE = GOOD + ' closeUsageGuide(); usageTrap.release();';
+    const judge = (s) => {
+      const c = blankNonCode(s, 'js', { keepStrings: true });
+      const m = [];
+      if (!/\bmodal\.create\s*\(/.test(c)) m.push('call');
+      if (!c.includes("initialFocus: '.usage-close'")) m.push('focus');
+      if (c.includes('closeUsageGuide') || c.includes('usageTrap')) m.push('close');
+      if (!c.includes("getElementById('usageBackdrop') === ctrl.backdrop") || !c.includes('isConnected')) m.push('identity');
+      if (!c.includes('ok !== true')) m.push('ok');
+      return m;
+    };
+    const jGood = judge(GOOD), jNoCall = judge(BAD_NO_CALL), jFocus = judge(BAD_FOCUS), jClose = judge(BAD_CLOSE);
+    if (jGood.length || !jNoCall.includes('call') || !jFocus.includes('focus') ||
+        !jClose.includes('close') || !judge(GOOD.replace('isConnected', 'x')).includes('identity') ||
+        !judge(GOOD.replace('ok !== true', 'ok !== false')).includes('ok')) {
+      g.fail('⑪ 使用说明正反对照自检未判红（判定器失明）');
+    }
   }
 
   if (pmText) {
@@ -908,7 +955,7 @@ function frozenRmConstants(code) {
   }
 
   if (g.failed === before) {
-    g.ok('⑪ 焦点管理：modal.js / 使用说明弹窗 / 进程确认框三处均把默认焦点、焦点陷阱、关闭归还接在 ds.focusTrap 上');
+    g.ok('⑪ 焦点管理：modal.js / 使用说明弹窗（动态 modal.create）/ 进程确认框三处均把默认焦点、焦点陷阱、关闭归还接在 ds.focusTrap 上');
   }
 }
 

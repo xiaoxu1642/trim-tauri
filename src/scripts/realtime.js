@@ -913,25 +913,27 @@
                 <div class="rt-report-row-title">${escapeHtml(fmtTime(r.createdAt))} · ${escapeHtml(fmtDuration(r.durationSec))}</div>
                 <div class="rt-report-row-meta">下载峰值 ${formatSpeed(r.maxDown)} · 上传峰值 ${formatSpeed(r.maxUp)} · ${r.sampleCount ?? (r.samples ? r.samples.length : 0)} 个采样点</div>
               </div>
-              <button class="btn btn-secondary btn-small rt-row-open" type="button">查看</button>
-              <button class="btn btn-secondary btn-small rt-row-del" type="button">删除</button>
+              <span class="rt-row-open">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '查看' })}</span>
+              <span class="rt-row-del">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '删除' })}</span>
             </div>`).join('') : emptyHtml}`,
       footerHtml: `
           <span class="pw-last-scan" data-tip="超 7 天自动清理">${loadError ? '读取失败' : `共 ${reports.length} 份`}</span>
           <span class="model-picker-spacer"></span>
-          <button class="btn btn-secondary rt-clear-all" type="button">清空全部</button>
-          <button class="btn btn-primary rt-close-btn" type="button">关闭</button>`,
+          <span class="rt-clear-all">${ds.ui.buttonHtml({ variant: 'secondary', text: '清空全部' })}</span>
+          <span class="rt-close-btn">${ds.ui.buttonHtml({ variant: 'primary', text: '关闭' })}</span>`,
       onClose() { reportCtrls.delete(ctrl); }
     });
     reportCtrls.add(ctrl);
     const backdrop = ctrl.backdrop;
     ctrl.footer.querySelector('.rt-close-btn').addEventListener('click', () => ctrl.close());
-    // 查看详情
+    // 查看详情 / 删除单条：body 上一条委托（wrapper + 工厂按钮点击冒泡到 wrapper）。
     // v2-L4P-35（F-4）：列表已瘦身（sampleCount），明细按需经 report-get 取全文；
     // 通道缺席（预览态/旧后端）时回退用列表内联数据（旧后端仍回 samples）。
-    backdrop.querySelectorAll('.rt-row-open').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const row = btn.closest('.rt-report-row');
+    ctrl.body.addEventListener('click', async (e) => {
+      const openBtn = e.target.closest('.rt-row-open');
+      if (openBtn) {
+        const row = openBtn.closest('.rt-report-row');
+        if (!row) return;
         const name = row.dataset.name;
         const r = reports.find(x => x.name === name);
         if (!r) return;
@@ -942,60 +944,57 @@
               openReportModal(resp.report, name);
               return;
             }
-            window.app?.toast('error', (resp && resp.message) || '报告明细读取失败');
+            ds.ui.message({ type: 'error', text: (resp && resp.message) || '报告明细读取失败' });
             return;
-          } catch (e) {
-            window.app?.toast('error', (e && e.message) ? e.message : String(e));
+          } catch (err) {
+            ds.ui.message({ type: 'error', text: (err && err.message) ? err.message : String(err) });
             return;
           }
         }
         openReportModal(r, name);
-      });
-    });
-    // 删除单条
-    // 审查 v2-F9：原先 `if (window.api?…) await …` 后无条件改 DOM —— 通道缺席时
-    // `await undefined` 也照样往下走，命令 reject 时更是「没报错就当成功」，
-    // 于是用户看到记录消失了、刷新后它还在（状态说谎）。
-    backdrop.querySelectorAll('.rt-row-del').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        try {
-          const row = btn.closest('.rt-report-row');
-          const name = row.dataset.name;
-          if (typeof window.api?.realtime?.reportDelete !== 'function') {
-            window.app?.toast('error', '删除通道不可用，未执行删除');
-            return;
-          }
-          // F4b-L12：与「清空全部」保持同一档确认，避免点错即不可恢复
-          const ok = await window.app?.confirm?.(
-            '删除网速报告',
-            `将删除报告「${name}」，删除后不可恢复。`,
-            '删除',
-            '取消'
-          );
-          if (!ok) return;
-          const resp = await window.api.realtime.reportDelete(name);
-          if (resp && resp.success === false) {
-            window.app?.toast('error', resp.message || '删除失败，请稍后重试', 5000);
-            return;
-          }
-          row.remove();
-          const cnt = backdrop.querySelectorAll('.rt-report-row').length;
-          const foot = backdrop.querySelector('.pw-last-scan');
-          if (foot) foot.textContent = cnt ? `共 ${cnt} 份` : '暂无记录';
-        } catch (e) {
-          window.app?.toast('error', `删除失败：${e && e.message ? e.message : e}`, 5000);
+        return;
+      }
+      const delBtn = e.target.closest('.rt-row-del');
+      if (!delBtn) return;
+      // 审查 v2-F9：通道缺席/reject 不得静默改 DOM —— 只有明确成功才 row.remove()。
+      try {
+        const row = delBtn.closest('.rt-report-row');
+        if (!row) return;
+        const name = row.dataset.name;
+        if (typeof window.api?.realtime?.reportDelete !== 'function') {
+          ds.ui.message({ type: 'error', text: '删除通道不可用，未执行删除' });
+          return;
         }
-      });
+        // F4b-L12：与「清空全部」保持同一档确认，避免点错即不可恢复
+        const ok = await window.app?.confirm?.(
+          '删除网速报告',
+          `将删除报告「${name}」，删除后不可恢复。`,
+          '删除',
+          '取消'
+        );
+        if (!ok) return;
+        const resp = await window.api.realtime.reportDelete(name);
+        if (resp && resp.success === false) {
+          window.app?.toast('error', resp.message || '删除失败，请稍后重试', 5000);
+          return;
+        }
+        row.remove();
+        const cnt = ctrl.body.querySelectorAll('.rt-report-row').length;
+        const foot = ctrl.footer.querySelector('.pw-last-scan');
+        if (foot) foot.textContent = cnt ? `共 ${cnt} 份` : '暂无记录';
+      } catch (err) {
+        window.app?.toast('error', `删除失败：${err && err.message ? err.message : err}`, 5000);
+      }
     });
     // 清空全部：不可逆，补二次确认（对照 diskbench「清空历史」有 confirm 的既有标准）
     backdrop.querySelector('.rt-clear-all').addEventListener('click', async () => {
       try {
         if (typeof window.api?.realtime?.reportClear !== 'function') {
-          window.app?.toast('error', '清空通道不可用，未执行清空');
+          ds.ui.message({ type: 'error', text: '清空通道不可用，未执行清空' });
           return;
         }
-        const cnt0 = backdrop.querySelectorAll('.rt-report-row').length;
-        if (!cnt0) { window.app?.toast('info', '当前没有可清空的记录'); return; }
+        const cnt0 = ctrl.body.querySelectorAll('.rt-report-row').length;
+        if (!cnt0) { ds.ui.message({ type: 'info', text: '当前没有可清空的记录' }); return; }
         // F4b-L08：与 diskbench 清空历史同档，改走 confirmDanger；确认件 reject
         // 由本 catch 接住，不再变成「点了没反应」。
         const ok = await window.app?.confirmDanger?.(
@@ -1011,10 +1010,10 @@
           window.app?.toast('error', resp.message || '清空失败，请稍后重试', 5000);
           return;
         }
-        backdrop.querySelector('.rt-report-body').innerHTML = '<div class="empty-state"><p>已清空全部记录。</p></div>';
-        const foot = backdrop.querySelector('.pw-last-scan');
+        ctrl.body.innerHTML = '<div class="empty-state"><p>已清空全部记录。</p></div>';
+        const foot = ctrl.footer.querySelector('.pw-last-scan');
         if (foot) foot.textContent = '共 0 份';
-        window.app?.toast('success', '网速报告已全部清空');
+        ds.ui.message({ type: 'success', text: '网速报告已全部清空' });
       } catch (e) {
         window.app?.toast('error', `清空失败：${e && e.message ? e.message : e}`, 5000);
       }

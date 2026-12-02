@@ -375,7 +375,7 @@
         const nestedCell = nested > 0
           ? `<span class="finder-name-text" data-tip="删除该目录会整树移入回收站，连带其下 ${nested} 个空子目录与树内的 0 字节文件（可在回收站还原）">${nested} 个</span>`
           : '<span class="finder-name-text" style="opacity:.55">—</span>';
-        hd += `<tr class="${checked ? 'finder-row-selected' : ''}"><td>${checkboxHtml('ed_' + esc(r.path), checked)}</td><td><div class="finder-cell"><span class="finder-name-text">${esc(nameOf(r.path))}</span><span class="finder-name-text" style="opacity:.55">·</span><span class="finder-path-text" data-tip="${esc(r.path)}">${esc(middleEllipsis(r.path, 64))}</span></div></td><td class="finder-col-size">${fmtDate(r.created)}</td><td class="finder-col-size">${nestedCell}</td><td class="finder-col-size"><span class="finder-reveal" role="button" tabindex="0" data-empty-ignore="${esc(r.path)}" data-tip="加入忽略名单，重扫不再显示（可在「忽略名单」里移出）" style="cursor:pointer">忽略</span></td></tr>`;
+        hd += `<tr class="${checked ? 'finder-row-selected' : ''}"><td>${checkboxHtml('ed_' + esc(r.path), checked)}</td><td><div class="finder-cell"><span class="finder-name-text">${esc(nameOf(r.path))}</span><span class="finder-name-text" style="opacity:.55">·</span><span class="finder-path-text" data-tip="${esc(r.path)}">${esc(middleEllipsis(r.path, 64))}</span></div></td><td class="finder-col-size">${fmtDate(r.created)}</td><td class="finder-col-size">${nestedCell}</td><td class="finder-col-size"><span data-empty-ignore="${esc(r.path)}">${ds.ui.buttonHtml({ variant: 'secondary', size: 'small', text: '忽略', tip: '加入忽略名单，重扫不再显示（可在「忽略名单」里移出）' })}</span></td></tr>`;
       }
       hd += '</tbody></table>';
       if (pagesD > 1) hd += pagerHtml('dirs', s.pageD, pagesD);
@@ -395,16 +395,16 @@
     try {
       const resp = await window.api.finder.ignoreFolder(path);
       if (resp && resp.success) {
-        window.app?.toast?.('success', resp.already ? '该文件夹已在忽略名单里' : '已加入忽略名单，重扫不再显示');
+        ds.ui.message({ type: 'success', text: resp.already ? '该文件夹已在忽略名单里' : '已加入忽略名单，重扫不再显示' });
         const s = st.empty;
         s.results = s.results.filter(r => r.path !== path);
         s.selected.delete(path);
         renderEmpty();
       } else {
-        window.app?.toast?.('warning', (resp && resp.message) || '加入忽略名单失败');
+        ds.ui.message({ type: 'warning', text: (resp && resp.message) || '加入忽略名单失败' });
       }
     } catch (e) {
-      window.app?.toast?.('error', '加入忽略名单失败: ' + (e && e.message ? e.message : e));
+      ds.ui.message({ type: 'error', text: '加入忽略名单失败: ' + (e && e.message ? e.message : e) });
     }
   }
 
@@ -414,7 +414,7 @@
     if (!window.api?.finder?.ignoreList) return;
     if (!window.modal?.create) {
       // P2-4（2026-10-16）：静默失声统一给提示——展示件不改变执行结果，但「点了没反应」不可接受
-      window.app?.toast?.('error', '弹窗组件未就绪，请稍后重试');
+      ds.ui.message({ type: 'error', text: '弹窗组件未就绪，请稍后重试' });
       return;
     }
     if (ignoreModal) { ignoreModal.close(); ignoreModal = null; }
@@ -422,7 +422,7 @@
       id: 'finderIgnoreBackdrop',
       title: '空目录忽略名单',
       bodyHtml: '<div id="finderIgnoreBody" class="finder-empty">加载中…</div>',
-      footerHtml: '<span class="model-picker-spacer"></span><button class="btn btn-primary" id="btnFinderIgnoreClose" type="button">完成</button>',
+      footerHtml: '<span class="model-picker-spacer"></span><span id="btnFinderIgnoreClose">' + ds.ui.buttonHtml({ variant: 'primary', text: '完成' }) + '</span>',
       onClose() { ignoreModal = null; }
     });
     ignoreModal = ctrl;
@@ -434,13 +434,13 @@
       try {
         const resp = await window.api.finder.ignoreRemove(rm.dataset.ignoreRemove);
         if (resp && resp.success) {
-          window.app?.toast?.('success', '已移出名单，重扫该目录会重新出现');
+          ds.ui.message({ type: 'success', text: '已移出名单，重扫该目录会重新出现' });
           await refreshIgnoreList();
         } else {
-          window.app?.toast?.('warning', (resp && resp.message) || '移出失败');
+          ds.ui.message({ type: 'warning', text: (resp && resp.message) || '移出失败' });
         }
       } catch (err) {
-        window.app?.toast?.('error', '移出失败: ' + (err && err.message ? err.message : err));
+        ds.ui.message({ type: 'error', text: '移出失败: ' + (err && err.message ? err.message : err) });
       }
     });
     await refreshIgnoreList();
@@ -463,7 +463,7 @@
       }
       box.className = '';
       box.innerHTML = '<table class="finder-table finder-table-fixed"><thead><tr><th>路径</th><th class="finder-col-size" style="width:90px">状态</th><th class="finder-col-size" style="width:70px">操作</th></tr></thead><tbody>' +
-        rows.map(r => `<tr><td><span class="finder-path-text" data-tip="${esc(r.path)}">${esc(middleEllipsis(r.path, 80))}</span></td><td class="finder-col-size">${r.exists ? '存在' : '已消失'}</td><td class="finder-col-size"><span data-ignore-remove="${esc(r.path)}" style="cursor:pointer;color:var(--danger-text)">移出</span></td></tr>`).join('') +
+        rows.map(r => `<tr><td><span class="finder-path-text" data-tip="${esc(r.path)}">${esc(middleEllipsis(r.path, 80))}</span></td><td class="finder-col-size">${ds.badgeHtml(r.exists ? 'success' : 'warning', r.exists ? '存在' : '已消失')}</td><td class="finder-col-size"><span data-ignore-remove="${esc(r.path)}">${ds.ui.buttonHtml({ variant: 'danger', size: 'small', text: '移出' })}</span></td></tr>`).join('') +
         '</tbody></table>';
     } catch (e) {
       box.innerHTML = `<div class="finder-empty">读取失败: ${esc(e.message)}</div>`;
@@ -1274,18 +1274,18 @@
   // 已删除清单：查看最近删除项（含是否已进回收站），支持打开清单目录
   async function showDeleteManifest() {
     if (!window.api?.finder?.deleteManifest) {
-      window.app?.toast?.('warning', '当前环境不支持查看删除清单');
+      ds.ui.message({ type: 'warning', text: '当前环境不支持查看删除清单' });
       return;
     }
     let resp;
     try {
       resp = await window.api.finder.deleteManifest();
     } catch (e) {
-      window.app?.toast?.('error', '读取删除清单失败: ' + e.message);
+      ds.ui.message({ type: 'error', text: '读取删除清单失败: ' + e.message });
       return;
     }
     if (!resp || !resp.success) {
-      window.app?.toast?.('error', (resp && resp.message) || '读取删除清单失败');
+      ds.ui.message({ type: 'error', text: (resp && resp.message) || '读取删除清单失败' });
       return;
     }
     const items = Array.isArray(resp.data?.items) ? resp.data.items : [];
@@ -1293,7 +1293,7 @@
       <tr>
         <td data-tip="${esc(it.path)}">${esc(middleEllipsis(it.path, 56))}</td>
         <td class="finder-col-size">${esc(formatSize(it.size))}</td>
-        <td>${it.recycled ? '回收站' : '永久删除'}</td>
+        <td>${ds.badgeHtml(it.recycled ? 'success' : 'warning', it.recycled ? '回收站' : '永久删除')}</td>
         <td>${esc(String(it.deletedAt || '').replace('T', ' ').slice(0, 19))}</td>
       </tr>`).join('');
     const ctrl = window.modal?.create?.({
@@ -1308,13 +1308,13 @@
         : `<div class="empty-state"><p>暂无删除记录。执行文件删除后会自动记录到本应用数据目录的 fileclean-backup\\（标准版在 %APPDATA%\\com.xiaoxu.trim，便携版在程序目录的 data 下）。</p></div>`,
       footerHtml: `
         <span class="model-picker-spacer"></span>
-        <button class="btn btn-secondary" data-manifest-dir type="button">打开清单目录</button>
-        <button class="btn btn-primary" data-manifest-close type="button">关闭</button>`
+        <span data-manifest-dir>${ds.ui.buttonHtml({ variant: 'secondary', text: '打开清单目录' })}</span>
+        <span data-manifest-close>${ds.ui.buttonHtml({ variant: 'primary', text: '关闭' })}</span>`
     });
     if (!ctrl) {
       // P2-4（2026-10-16）：modal 缺席时 create?.() 返回 undefined——静默 return 会让
       // 「查看删除清单」点了没反应；统一给提示（不改方向：清单本身是展示件）
-      window.app?.toast?.('error', '弹窗组件未就绪，请稍后重试');
+      ds.ui.message({ type: 'error', text: '弹窗组件未就绪，请稍后重试' });
       return;
     }
     ctrl.footer.querySelector('[data-manifest-dir]').addEventListener('click', async () => {
@@ -1323,7 +1323,7 @@
       try {
         await window.api.finder.openBackupDir();
       } catch (e) {
-        window.app?.toast?.('error', '打开清单目录失败：' + (e && e.message ? e.message : e));
+        ds.ui.message({ type: 'error', text: '打开清单目录失败：' + (e && e.message ? e.message : e) });
       }
     });
     ctrl.footer.querySelector('[data-manifest-close]').addEventListener('click', () => ctrl.close());

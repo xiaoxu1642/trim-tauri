@@ -438,7 +438,7 @@
   // 分开写两份的下场是「按钮能点、入口又拒」或者反过来 —— 用户看到能点却什么都没发生，
   // 正是这条 P0 的形态。
   function syncScanBtn() {
-    const btn = modal?.backdrop.querySelector('[data-role="scanBtn"]');
+    const btn = modal?.backdrop.querySelector('[data-role="scanBtn"] button');
     if (!btn) return;
     const ready = pathConfigState === 'ok';
     btn.disabled = !ready;
@@ -467,8 +467,8 @@
       footerHtml: `
           <span class="pw-last-scan" data-role="hint"></span>
           <span class="model-picker-spacer"></span>
-          <button class="btn btn-secondary" data-role="scanBtn" type="button">重新扫描</button>
-          <button class="btn btn-primary" data-role="doneBtn" type="button">完成</button>`
+          <span data-role="scanBtn">${ds.ui.buttonHtml({ variant: 'secondary', text: '重新扫描' })}</span>
+          <span data-role="doneBtn">${ds.ui.buttonHtml({ variant: 'primary', text: '完成' })}</span>`
     });
     modal = {
       ctrl,
@@ -478,11 +478,18 @@
     };
 
     ctrl.backdrop.querySelector('[data-role="doneBtn"]').addEventListener('click', closeModal);
-    ctrl.backdrop.querySelector('[data-role="scanBtn"]').addEventListener('click', async e => {
-      const btn = e.currentTarget;
+    ctrl.backdrop.querySelector('[data-role="scanBtn"]').addEventListener('click', async () => {
+      const btn = ctrl.backdrop.querySelector('[data-role="scanBtn"] button');
       btn.disabled = true;
       btn.textContent = '扫描中…';
-      try { await autoScan(false); } finally { btn.textContent = '重新扫描'; syncScanBtn(); }
+      try {
+        await autoScan(false);
+      } catch (e) {
+        ds.ui.message({ type: 'error', text: '扫描失败：' + ((e && e.message) || e) });
+      } finally {
+        btn.textContent = '重新扫描';
+        syncScanBtn();
+      }
     });
     syncScanBtn();
 

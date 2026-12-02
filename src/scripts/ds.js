@@ -460,6 +460,210 @@
   ds.focusTrap = focusTrap;
   ds.hWheel = hWheel;
 
+  // ---------- ⑫ react-select 共用控件层（ds.ui） ----------
+  // 薄工厂：DOM 出口返回节点，HTML 出口返回静态标记；两者共用同一取值与状态规则。
+  // 只复用既有类（.btn/.field-input/.checkbox/.toggle-switch/.ds-slider），不新增样式。
+  // 动态文本一律 textContent 或 esc/escAttr；回调由 DOM 出口直挂，HTML 出口由宿主委托。
+  function attr(name, value) {
+    return value == null || value === '' ? '' : ` ${name}="${escAttr(value)}"`;
+  }
+  function boolAttr(name, value) {
+    return value ? ` ${name}` : '';
+  }
+  const BTN_VARIANT = { primary: 1, secondary: 1, warning: 1, danger: 1, accent: 1 };
+  function buttonClass(variant, size) {
+    const v = BTN_VARIANT[variant] ? variant : 'secondary';
+    return 'btn btn-' + v + (size === 'small' ? ' btn-small' : '');
+  }
+  function button(opts = {}) {
+    const el = document.createElement('button');
+    el.className = buttonClass(opts.variant, opts.size);
+    el.type = opts.type || 'button';
+    if (opts.tip) el.setAttribute('data-tip', opts.tip);
+    const label = opts.text != null ? String(opts.text) : '';
+    if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel);
+    else if (!label && opts.tip) el.setAttribute('aria-label', opts.tip);
+    el.textContent = label;
+    if (opts.loading || opts.disabled) el.disabled = true;
+    if (opts.loading) el.setAttribute('aria-busy', 'true');
+    if (typeof opts.onClick === 'function') el.addEventListener('click', opts.onClick);
+    return el;
+  }
+  function buttonHtml(opts = {}) {
+    const label = opts.text != null ? String(opts.text) : '';
+    const name = opts.ariaLabel || (!label && opts.tip) || '';
+    return `<button class="${buttonClass(opts.variant, opts.size)}" type="${escAttr(opts.type || 'button')}"` +
+      attr('data-tip', opts.tip) + attr('aria-label', name) +
+      boolAttr('disabled', opts.loading || opts.disabled) +
+      (opts.loading ? ' aria-busy="true"' : '') + `>${esc(label)}</button>`;
+  }
+  const INPUT_TYPE = { text: 1, search: 1, password: 1, number: 1 };
+  function inputValue(value) {
+    return value == null || value === '' ? '' : String(value);
+  }
+  function input(opts = {}) {
+    const el = document.createElement('input');
+    el.type = INPUT_TYPE[opts.type] ? opts.type : 'text';
+    el.className = 'field-input';
+    if (opts.id) el.id = opts.id;
+    el.value = inputValue(opts.value);
+    if (opts.placeholder != null) el.placeholder = String(opts.placeholder);
+    if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel);
+    el.disabled = !!opts.disabled;
+    if (typeof opts.onInput === 'function') el.addEventListener('input', opts.onInput);
+    if (typeof opts.onChange === 'function') el.addEventListener('change', opts.onChange);
+    return el;
+  }
+  function inputHtml(opts = {}) {
+    return `<input class="field-input" type="${INPUT_TYPE[opts.type] ? opts.type : 'text'}"` +
+      attr('id', opts.id) + ` value="${escAttr(inputValue(opts.value))}"` +
+      attr('placeholder', opts.placeholder) +
+      ` aria-label="${escAttr(opts.ariaLabel || '')}"` +
+      boolAttr('disabled', opts.disabled) + '>';
+  }
+  function checkboxState(opts) {
+    if (opts.disabled) return { cls: 'disabled', aria: opts.indeterminate ? 'mixed' : (opts.checked ? 'true' : 'false') };
+    if (opts.indeterminate) return { cls: 'indeterminate', aria: 'mixed' };
+    return { cls: opts.checked ? 'checked' : '', aria: opts.checked ? 'true' : 'false' };
+  }
+  function checkbox(opts = {}) {
+    const el = document.createElement('span');
+    const st = checkboxState(opts);
+    el.className = ('checkbox ' + st.cls).trim();
+    el.setAttribute('role', 'checkbox');
+    el.tabIndex = 0;
+    el.setAttribute('aria-checked', st.aria);
+    if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel);
+    if (opts.disabled) el.setAttribute('aria-disabled', 'true');
+    if (opts.text != null) el.textContent = String(opts.text);
+    const apply = (ev) => {
+      if (opts.disabled) return;
+      const mixed = el.classList.contains('indeterminate');
+      const next = mixed ? true : !el.classList.contains('checked');
+      el.classList.toggle('checked', next);
+      el.classList.remove('indeterminate');
+      el.setAttribute('aria-checked', next ? 'true' : 'false');
+      if (typeof opts.onChange === 'function') opts.onChange(next, ev);
+    };
+    el.addEventListener('click', apply);
+    ds.bindCheckboxKeys(el, '.checkbox');
+    return el;
+  }
+  function checkboxHtml(opts = {}) {
+    const st = checkboxState(opts);
+    const label = opts.text != null ? String(opts.text) : '';
+    return `<span class="checkbox ${st.cls}" role="checkbox" tabindex="0" aria-checked="${st.aria}"` +
+      boolAttr('aria-disabled', opts.disabled) + attr('aria-label', opts.ariaLabel) +
+      `>${esc(label)}</span>`;
+  }
+  function radio(opts = {}) {
+    const el = document.createElement('input');
+    el.type = 'radio';
+    if (opts.name) el.name = opts.name;
+    if (opts.value != null) el.value = String(opts.value);
+    el.checked = !!opts.checked;
+    el.disabled = !!opts.disabled;
+    if (opts.id) el.id = opts.id;
+    if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel);
+    if (typeof opts.onChange === 'function') el.addEventListener('change', opts.onChange);
+    return el;
+  }
+  function radioGroup(opts = {}) {
+    const el = document.createElement('div');
+    el.setAttribute('role', 'radiogroup');
+    if (opts.name) el.setAttribute('aria-label', opts.ariaLabel || opts.name);
+    const name = opts.name || 'ds-radio-' + Math.random().toString(36).slice(2, 8);
+    (opts.options || []).forEach((o, i) => {
+      const label = document.createElement('label');
+      const r = radio({ name, value: o.value, checked: o.value === opts.value, disabled: o.disabled,
+        ariaLabel: o.ariaLabel, onChange: opts.onChange });
+      if (o.id) r.id = o.id;
+      label.appendChild(r);
+      const text = document.createElement('span');
+      text.textContent = o.label != null ? String(o.label) : String(o.value);
+      label.appendChild(text);
+      el.appendChild(label);
+    });
+    return el;
+  }
+  function toggleSwitch(opts = {}) {
+    const label = document.createElement('label');
+    label.className = 'toggle-switch';
+    if (opts.ariaLabel) label.setAttribute('aria-label', opts.ariaLabel);
+    const inputEl = document.createElement('input');
+    inputEl.type = 'checkbox';
+    inputEl.checked = !!opts.checked;
+    inputEl.disabled = !!opts.disabled;
+    if (opts.name) inputEl.name = opts.name;
+    const track = document.createElement('span');
+    track.className = 'toggle-track';
+    label.appendChild(inputEl);
+    label.appendChild(track);
+    if (typeof opts.onChange === 'function') {
+      inputEl.addEventListener('change', () => opts.onChange(inputEl.checked));
+    }
+    return label;
+  }
+  function select(opts = {}) {
+    const el = document.createElement('select');
+    el.className = 'field-input';
+    if (opts.id) el.id = opts.id;
+    if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel);
+    el.disabled = !!opts.disabled;
+    if (opts.placeholder) {
+      const ph = document.createElement('option');
+      ph.value = '';
+      ph.disabled = true;
+      ph.hidden = true;
+      ph.textContent = String(opts.placeholder);
+      el.appendChild(ph);
+    }
+    (opts.options || []).forEach((o) => {
+      const op = document.createElement('option');
+      op.value = String(o.value);
+      op.textContent = o.label != null ? String(o.label) : String(o.value);
+      op.disabled = !!o.disabled;
+      el.appendChild(op);
+    });
+    if (opts.value != null) el.value = String(opts.value);
+    else if (opts.placeholder) el.value = '';
+    if (typeof opts.onChange === 'function') el.addEventListener('change', opts.onChange);
+    return el;
+  }
+  function slider(opts = {}) {
+    const el = document.createElement('input');
+    el.type = 'range';
+    el.className = 'ds-slider';
+    const min = Number(opts.min);
+    const max = Number(opts.max);
+    if (Number.isFinite(min)) el.min = String(min);
+    if (Number.isFinite(max)) el.max = String(max);
+    if (opts.step != null) el.step = String(opts.step);
+    el.value = String(opts.value != null ? opts.value : 0);
+    el.disabled = !!opts.disabled;
+    if (opts.ariaLabel) el.setAttribute('aria-label', opts.ariaLabel);
+    syncSlider(el);
+    el.addEventListener('input', () => syncSlider(el));
+    if (typeof opts.onInput === 'function') el.addEventListener('input', opts.onInput);
+    if (typeof opts.onChange === 'function') el.addEventListener('change', opts.onChange);
+    return el;
+  }
+  const MSG_TYPE = { success: 1, warning: 1, info: 1, error: 1 };
+  function message(opts = {}) {
+    const type = MSG_TYPE[opts.type] ? opts.type : 'info';
+    const text = opts.text == null ? '' : String(opts.text);
+    if (!text) return;
+    if (window.app && typeof window.app.toast === 'function') {
+      window.app.toast(type, text);
+    } else if (window.subToast && typeof window.subToast.stack === 'function') {
+      window.subToast.stack(type, text);
+    }
+  }
+  ds.ui = {
+    button, buttonHtml, input, inputHtml, checkbox, checkboxHtml,
+    radio, radioGroup, switch: toggleSwitch, select, slider, message
+  };
+
   // ---------- ⑩ 转义与字节格式化的唯一真源（审查 M18） ----------
   // 全仓曾有 32 个本地 escape/escapeAttr、7 份字节格式化、7 份 toast —— 两派编码
   // （`&#39;` 与 `&#039;`）并存，其中 5 个 escapeAttr 连单引号都不转义。

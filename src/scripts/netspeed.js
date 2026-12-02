@@ -278,12 +278,17 @@
     saveToHistory(r).then(ok => {
       saved = ok;
       const note = document.getElementById('nsReportSaveNote');
-      if (note) note.textContent = ok ? '本次测速结果已保存至历史记录（可在「查看报告」中查看，保留 7 天）。' : '本次测速结果未能保存到历史记录。';
+      // 同 ID 重开/关闭后旧回执不得写进新弹窗。
+      if (note && note.closest('#nsReportModal') === document.getElementById('nsReportModal')) {
+        note.textContent = ok ? '本次测速结果已保存至历史记录（可在「查看报告」中查看，保留 7 天）。' : '本次测速结果未能保存到历史记录。';
+      }
     }).catch(() => {
       // NEW-4（L3 2026-10-01）：保存链拒绝必须显性——saved 保持 false，回执注释落失败文案
       saved = false;
       const note = document.getElementById('nsReportSaveNote');
-      if (note) note.textContent = '本次测速结果未能保存到历史记录。';
+      if (note && note.closest('#nsReportModal') === document.getElementById('nsReportModal')) {
+        note.textContent = '本次测速结果未能保存到历史记录。';
+      }
     });
     const latStat = `
       <div class="rt-stat"><span class="rt-stat-label">平均延迟</span><span class="rt-stat-value" style="color:var(--warning,#875708)">${avgLat != null ? avgLat + ' ms' : '—'}</span><span class="rt-stat-meta">${minLat != null ? '最低 ' + minLat + ' ms · 采样 ' + lats.length + ' 次' : '未获取到延迟采样'}</span></div>`;
@@ -305,7 +310,7 @@
           <span class="realtime-legend-item"><i class="rt-dot" style="background:var(--success)"></i>上传</span>
           <span class="realtime-legend-item"><i class="rt-dot" style="background:var(--warning,#875708)"></i>延迟(ms)</span>
         </div>
-        <canvas class="rt-report-canvas" id="nsReportCanvas" role="img" aria-label="${escapeHtml(chartAria)}"></canvas>
+        <canvas class="rt-report-canvas" id="nsReportCanvas" role="img" aria-label="${window.ds.escAttr(chartAria)}"></canvas>
       </div>
       <p class="rt-report-note" id="nsReportSaveNote">${saved ? '本次测速结果已保存至历史记录（可在「查看报告」中查看，保留 7 天）。' : '正在保存本次测速结果到历史记录…'}</p>`;
 
@@ -319,7 +324,7 @@
     }) : null;
     if (!ctrl) {
       // P2-4（2026-10-16）：静默失声统一给提示（报告弹窗是展示件，不改方向）
-      window.app?.toast?.('error', '弹窗组件未就绪，请稍后重试');
+      ds.ui.message({ type: 'error', text: '弹窗组件未就绪，请稍后重试' });
       return;
     }
     const canvas = document.getElementById('nsReportCanvas');
@@ -417,7 +422,7 @@
     document.getElementById('btnExternalTest')?.addEventListener('click', () => loadExternalTest(true));
     document.getElementById('btnRefreshTest')?.addEventListener('click', () => {
       if (loaded) loadExternalTest(false);
-      else window.app?.toast('info', '尚未开始测速，请先点击「开始测速」加载测速网页');
+      else ds.ui.message({ type: 'info', text: '尚未开始测速，请先点击「开始测速」加载测速网页' });
     });
   }
 

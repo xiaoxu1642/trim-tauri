@@ -1,6 +1,6 @@
 // modal.js - 统一弹窗服务与弹窗 IPC 通道
-// 1) IPC 接入：MutationObserver 监听 document.body，任何模块的弹窗（动态增删的 *-backdrop 容器，或 #usageBackdrop
-//    这类 display 切换的静态弹窗）打开/关闭都自动经 window.api.modal IPC 记录日志，各模块零改造。
+// 1) IPC 接入：MutationObserver 监听 document.body，任何模块的弹窗（动态增删的 *-backdrop 容器，含由
+//    window.modal.create 生成的 #usageBackdrop 使用说明）打开/关闭都自动经 window.api.modal IPC 记录日志，各模块零改造。
 // 2) 统一骨架：window.modal.create()/confirm() 生成与「设置 → 安装路径绑定」一致的 usage-backdrop > usage-modal
 //    三段式弹窗（header/body/footer），供新弹窗直接复用。
 (function () {
@@ -113,9 +113,9 @@
   });
 
   function startObserver() {
-    // P3-4（F3-M02）：必须开 subtree —— 无 subtree 时 attributes 只观察 body 自身，静态弹窗（如 #usageBackdrop，body 的
-    // 直接子元素）display 切换属**子元素**的属性变更，观察不到 ⇒「使用说明」弹窗的开合从来不进日志；
-    // subtree 下全树的 style 变更都会过一遍 syncNode（非 backdrop 节点即时跳过，开销可忽略）。
+    // P3-4（F3-M02）：必须开 subtree —— 无 subtree 时 attributes 只观察 body 自身，仍存在的静态 display 弹窗（body
+    // 的直接子元素）display 切换属**子元素**的属性变更，观察不到；动态 create() 弹窗虽走 childList，仍保留 attributes
+    // 路径服务其它静态弹窗。subtree 下全树的 style 变更都会过一遍 syncNode（非 backdrop 节点即时跳过，开销可忽略）。
     observer.observe(document.body, {
       childList: true,
       attributes: true,
@@ -301,8 +301,8 @@
 
   // 关闭当前全部弹窗（退出/全局收起时用）。F3-L04：create() 出厂的弹窗必须走各自 ctrl.close() —— 旧实现只置
   // display:none，escHandler 解绑 / 焦点陷阱释放 / onClose（confirm 的 resolve）全都不走，一旦接线就是
-  // 「Promise 永不 resolve + 监听泄漏」。display 切换的静态弹窗（不经 create()，如 #usageBackdrop）保留
-  // display:none 处理，开合日志由观察器按 style 变更上报。
+  // 「Promise 永不 resolve + 监听泄漏」。不经 create() 的静态 display 弹窗保留 display:none 处理，
+  // 开合日志由观察器按 style 变更上报。
   function closeAll() {
     Array.from(liveCtrls).forEach(function (ctrl) {
       try { ctrl.close(); } catch (e) { /* 单个失败不阻断其余 */ }

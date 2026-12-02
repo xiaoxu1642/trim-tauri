@@ -256,14 +256,16 @@
       });
     });
     body.querySelectorAll('[data-role="toggleKey"]').forEach(btn => {
+      const btnEl = btn.querySelector('button') || btn;
+      btnEl?.setAttribute('aria-pressed', 'false');
       btn.addEventListener('click', () => {
         const input = body.querySelector(`[data-role="apiKey"][data-model="${btn.dataset.model}"]`);
-        if (!input) return;
+        if (!input || !btnEl) return;
         const show = input.type === 'password';
         input.type = show ? 'text' : 'password';
-        btn.textContent = show ? '隐藏' : '显示';
+        btnEl.textContent = show ? '隐藏' : '显示';
         // F4b-L14：这是切换按钮而非一次性动作，按下态要能被读屏读到
-        btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        btnEl.setAttribute('aria-pressed', show ? 'true' : 'false');
       });
     });
     body.querySelectorAll('[data-role="reset"]').forEach(btn => {
@@ -278,10 +280,11 @@
     });
     body.querySelectorAll('[data-role="test"]').forEach(btn => {
       btn.addEventListener('click', async () => {
+        const btnEl = btn.querySelector('button') || btn;
         const key = btn.dataset.model;
         const cfg = readForm(key);
-        btn.disabled = true;
-        btn.textContent = '测试中…';
+        btnEl.disabled = true;
+        btnEl.textContent = '测试中…';
         log(key, `正在发送确认消息：「${VERIFY_TEXT}」…`);
         try {
           const resp = await window.api.models.test(key, cfg);
@@ -293,13 +296,14 @@
         } catch (e) {
           log(key, `测试异常：${e.message}`, 'error');
         } finally {
-          btn.disabled = false;
-          btn.textContent = '测试连接';
+          btnEl.disabled = false;
+          btnEl.textContent = '测试连接';
         }
       });
     });
     body.querySelectorAll('[data-role="save"]').forEach(btn => {
       btn.addEventListener('click', async () => {
+        const btnEl = btn.querySelector('button') || btn;
         const key = btn.dataset.model;
         const cfg = readForm(key);
         if (key !== 'baidu_pro' && !/^https?:\/\//i.test(String(cfg.apiUrl || '').trim())) {
@@ -349,8 +353,8 @@
             return;
           }
         }
-        btn.disabled = true;
-        btn.textContent = '保存中…';
+        btnEl.disabled = true;
+        btnEl.textContent = '保存中…';
         const hasKey = !!(cfg.apiKey || '').trim();
         log(key, hasKey ? `正在保存并发送确认消息：「${VERIFY_TEXT}」…` : '正在保存配置（密钥为空，未启用，暂不发起校验）…');
         try {
@@ -375,8 +379,8 @@
         } catch (e) {
           log(key, `保存异常：${e.message}`, 'error');
         } finally {
-          btn.disabled = false;
-          btn.textContent = '保存';
+          btnEl.disabled = false;
+          btnEl.textContent = '保存';
         }
       });
     });
