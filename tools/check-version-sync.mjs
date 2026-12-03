@@ -42,8 +42,10 @@ const cargo = read('src-tauri/Cargo.toml');
 const pkgSection = cargo.split(/^\[.*\]$/m)[0] + (cargo.match(/^\[package\]$/m) ? cargo.split(/^\[package\]$/m)[1].split(/^\[.*\]$/m)[0] : '');
 const cargoVer = (pkgSection.match(/^version\s*=\s*"([^"]+)"/m) || [])[1] ?? '';
 
-// 3) Cargo.lock 里本包那一段
-const lock = read('src-tauri/Cargo.lock');
+// 3) Cargo.lock 里本包那一段。lock 可能是 CRLF（cargo 在 Windows 上写 CRLF），
+//    分隔符按实际行尾取，否则 split 不切、文件头第一个块（含 cargo 元数据的
+//    version = "2.0.1"）会抢答——门禁读出 lock=2.0.1 的假红。
+const lock = read('src-tauri/Cargo.lock').replace(/\r\n/g, '\n');
 const lockBlk = lock.split(/\n\[\[package\]\]\n/).find((b) => /^name = "trim-tauri"$/m.test(b)) ?? '';
 const lockVer = (lockBlk.match(/^version = "([^"]+)"/m) || [])[1] ?? '';
 

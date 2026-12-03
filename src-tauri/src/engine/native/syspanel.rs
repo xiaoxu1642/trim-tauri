@@ -2928,12 +2928,26 @@ mod tests {
         let backup = got["backupPath"].as_str().unwrap_or_default().to_string();
         assert!(!backup.is_empty() && std::path::Path::new(&backup).exists(), "回执备份未落盘：{backup:?}");
 
+        // 盘符大小写是 Windows 路径的等价写法：注册表原值可能是 `C:\pagefile.sys`，
+        // 写侧归一后回读成 `c:\pagefile.sys`。语义相等就别当现场被改动——
+        // 原样比较会让幂等回写在真机上恒红，掩盖真正的还原失败。
+        let semantic_same = |a: &serde_json::Value, b: &serde_json::Value| -> bool {
+            if a["managed"] != b["managed"] || a["lineCount"] != b["lineCount"] { return false; }
+            let ae = a["entries"].as_array().cloned().unwrap_or_default();
+            let be = b["entries"].as_array().cloned().unwrap_or_default();
+            if ae.len() != be.len() { return false; }
+            ae.iter().zip(be.iter()).all(|(x, y)| {
+                x["path"].as_str().unwrap_or("").eq_ignore_ascii_case(y["path"].as_str().unwrap_or(""))
+                    && x["initialMb"] == y["initialMb"]
+                    && x["maxMb"] == y["maxMb"]
+            })
+        };
         let after = pagefile_state();
-        if after != before {
+        if !semantic_same(&after, &before) {
             let _ = pagefile_apply(managed_before, &entries_before);
             let restored = pagefile_state();
-            assert_eq!(
-                restored, before,
+            assert!(
+                semantic_same(&restored, &before),
                 "apply 后现场与跑前不一致且还原失败——手动还原依据：备份 {backup}"
             );
             panic!("apply 返回 Ok 但现场被改动（已被还原）：{after} vs {before}");

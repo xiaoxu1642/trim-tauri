@@ -1,6 +1,6 @@
 [package]
 name = "trim-tauri"
-version = "0.9.16"
+version = "0.9.17"
 description = "Trim"
 authors = ["xiaoxu"]
 edition = "2021"

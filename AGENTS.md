@@ -103,6 +103,7 @@ node tools/check-gate-roster.mjs --run --jobs=1        # serial (same verdicts, 
 - Cache hygiene: no routine `cargo clean`; when `src-tauri/target/*/incremental` exceeds 5GB, wipe the whole `incremental/`; only wipe `native-scanner/target` when it exceeds 2GB; after a release, delete the whole debug profile of `src-tauri/target` and leave `release/` alone; `docs/` and `build-release/` are never treated as cache.
 - Data directory: `%APPDATA%\com.xiaoxu.trim\` (portable mode: `data/` next to the exe); never hand-edit files produced by generators or exports; retention caps and the "trim only new roots" rule live in the vault long-line maintenance note.
 - Reports never claim "已验证 / 大幅提升 / 焕然一新"; report what was actually done, and always include three things: how it was verified, what the coverage was, and what gaps remain; numbers are computed on the spot, never copied from old documents or memory.
+- **终端窗口纪律（2026-12-04 小旭裁定）**：跑 `#[ignore]` 真机用例、发版验证或任何后台系统工具时，禁止弹出可见的 `cmd.exe` / `conhost.exe` / `TrimShell` 控制台窗口——所有子进程必须走 `systembin::quiet_cmd_timeout` 一类带 `CREATE_NO_WINDOW` 的无窗口入口；`quickcmds.rs` 那种 `/k title TrimShellProbe` 可视化探针只在明确要求看窗口时允许。验证会话结束前必须检查并关闭残留控制台窗口（`taskkill /F /IM cmd.exe` / `conhost.exe`），不要把弹窗留给用户。
 
 ## 6. Review and Domain Guides
 **Knowledge base first, then source code; the vault is authoritative for domain guides.**
