@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "_comment": "注册表键归属表（M4/M5，2026-09-14 优化中心重复点审查）。背景：同一个注册表键被两个模块各自写入自己的值名时，任何一方的「还原」都会按整键回滚或连坐删掉对方写入的值，且用户无从判断该值当初是谁写的。本表按「键 + 值名」逐条登记写入方：owner 只记主导方。v7 审查 D1-M02 修正：旧文本「本表为共享键逐值声明唯一写入方」与现行数据自相矛盾——表里允许（也确实存在）同一值名有两个写入方，此时 owner 不再是排他声明，双方与还原次序必须在 note 里点名（现算唯一一例见 MOUSEDATAQUEUESIZE）。角色说明：本表零消费方（既不进任何 include_str!，也没有运行期读取，conf 无 bundle.resources ⇒ 连安装包都不进），是给人读的台账而不是运行期数据；把它当运行期数据对待的判据一律不成立。v7.2 P1 D1-M02 处置（2026-10-21 用户裁定）：据此从 src-tauri/data/ 挪到 tools/，与 rule-schema.json 同侧（规格/契约面），别再按「data 目录里的东西都要查签名/装载/裁剪链路」的姿势来找它。v2-L4P-42（C-7）勘误：原注释声称由一个专设校验脚本（连同 npm test，均随 Electron 时代退役、盘上已不存在）校验，本表的**写入方唯一性**当前仍无自动校验；改动只能靠人工核对，勿再引用虚无脚本。口径更正：check-data-parity.mjs 对本表不是「显式提示」而是两条真断言——第 4.5 组（件必须在盘、理由必须在册，缺件即红）与第 5 组（本 _comment 点名的仓内坐标按 basename 全仓对拍）。新增键值时在此登记并人工核对写入方是否唯一；不唯一就按上面的口径把双方与还原次序都写进 note，勿只填一个 owner。",
+  "modules": {
+    "optimizer": "电脑优化中心（写入目录真源 src-tauri/data/optimizer-runtime.json；上游基线 vendor/upstream-js/src/scripts-powershell/optimizer-scripts.js 的 OPTIONS，经 sync-ps-from-js 同步生成 src-tauri/ps 内嵌脚本）",
+    "maintenance": "系统维护（写入任务真源 src-tauri/data/maintenance-tasks.json；上游基线 vendor/upstream-js/src/scripts-powershell/maintenance-scripts.js 的 TASKS）",
+    "cleanup": "磁盘清理（src-tauri/data/cleanup-rules.json 的 regKeys）",
+    "peripheral": "外设优化弹窗（src/scripts/peripheral.js 的分组写入）"
+  },
+  "entries": [
+    {
+      "key": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS NT\\CURRENTVERSION\\MULTIMEDIA\\SYSTEMPROFILE",
+      "name": "CoalescingTimerInterval",
+      "owner": "optimizer",
+      "source": "tf_timer_coal",
+      "note": "计时器合并（多媒体调度侧）归优化中心"
+    },
+    {
+      "key": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS NT\\CURRENTVERSION\\MULTIMEDIA\\SYSTEMPROFILE",
+      "name": "NoLazyMode",
+      "owner": "optimizer",
+      "source": "mmcss_optimize",
+      "note": "MMCSS 多媒体调度参数归优化中心"
+    },
+    {
+      "key": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS NT\\CURRENTVERSION\\MULTIMEDIA\\SYSTEMPROFILE",
+      "name": "AlwaysOn",
+      "owner": "optimizer",
+      "source": "mmcss_optimize",
+      "note": "MMCSS 多媒体调度参数归优化中心"
+    },
+    {
+      "key": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS NT\\CURRENTVERSION\\MULTIMEDIA\\SYSTEMPROFILE",
+      "name": "NetworkThrottlingIndex",
+      "owner": "maintenance",
+      "source": "net_response / tf_net_tcp",
+      "note": "网络节流指数归系统维护"
+    },
+    {
+      "key": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS NT\\CURRENTVERSION\\MULTIMEDIA\\SYSTEMPROFILE",
+      "name": "SystemResponsiveness",
+      "owner": "maintenance",
+      "source": "net_response / tf_net_tcp",
+      "note": "系统响应性（网络节流配套）归系统维护"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "AUTOSHAREWKS",
+      "owner": "optimizer",
+      "source": "share_off",
+      "note": "默认管理共享与空会话管道归优化中心（安全与隐私）"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "AUTOSHARESERVER",
+      "owner": "optimizer",
+      "source": "share_off"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "ENABLEAUTHENTICATEUSERSHARING",
+      "owner": "optimizer",
+      "source": "share_off"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "RESTRICTNULLSESSACCESS",
+      "owner": "optimizer",
+      "source": "share_off"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "ENABLESECURITYSIGNATURE",
+      "owner": "optimizer",
+      "source": "share_off"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "REQUIRESECURITYSIGNATURE",
+      "owner": "optimizer",
+      "source": "share_off"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "AUTODISCONNECT",
+      "owner": "maintenance",
+      "source": "tf_net_lanman",
+      "note": "SMB 会话/传输参数归系统维护（网络连接）"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "SIZE",
+      "owner": "maintenance",
+      "source": "tf_net_lanman"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "ENABLEOPLOCKS",
+      "owner": "maintenance",
+      "source": "tf_net_lanman"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "IRPSTACKSIZE",
+      "owner": "maintenance",
+      "source": "tf_net_lanman"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "SHARINGVIOLATIONDELAY",
+      "owner": "maintenance",
+      "source": "tf_net_lanman"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\LANMANSERVER\\PARAMETERS",
+      "name": "SHARINGVIOLATIONRETRIES",
+      "owner": "maintenance",
+      "source": "tf_net_lanman"
+    },
+    {
+      "key": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\DELIVERYOPTIMIZATION\\CONFIG",
+      "name": "DOWNLOADMODE",
+      "owner": "optimizer",
+      "source": "telemetry_optimize",
+      "note": "传递优化下载模式归优化中心（遥测优化）；系统维护侧已于 2026-09-14 按 M1 移除同名写入"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\KBDCLASS\\PARAMETERS",
+      "name": "KEYBOARDDATAQUEUESIZE",
+      "owner": "optimizer",
+      "source": "tf_keyboard",
+      "note": "键盘驱动队列深度归优化中心（tf_keyboard 固定写 8）；外设优化的键盘档位选择（16/18/20/22）已于 0.6.6 下线，该键不再有第二写入方"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\KBDCLASS\\PARAMETERS",
+      "name": "CONNECTMULTIPLEPORTS",
+      "owner": "optimizer",
+      "source": "tf_keyboard",
+      "note": "键盘端口路由三值归优化中心（tf_keyboard 写驱动默认档 0/3/1）；外设优化的端口预设档已于 0.6.6 下线"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\KBDCLASS\\PARAMETERS",
+      "name": "MAXIMUMPORTSSERVED",
+      "owner": "optimizer",
+      "source": "tf_keyboard"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\KBDCLASS\\PARAMETERS",
+      "name": "SENDOUTPUTTOALLPORTS",
+      "owner": "optimizer",
+      "source": "tf_keyboard"
+    },
+    {
+      "key": "HKLM\\SYSTEM\\CURRENTCONTROLSET\\SERVICES\\MOUCLASS\\PARAMETERS",
+      "name": "MOUSEDATAQUEUESIZE",
+      "owner": "peripheral",
+      "source": "mouse（外设优化鼠标组）",
+      "note": "共享键（v7 审查 D1-M02 修正）：现数据下有两个写入方——外设弹窗（src/scripts/peripheral.js 的 mouse 组）与优化中心 nara_mouse_queue（src-tauri/data/optimizer-runtime.json，永劫面板 hiddenFromOptimizer 项，仍可执行可还原）；原 note「tf_keyboard 已于 0.6.6 停止写该键」与现数据不符，0.6.6 下线的是键盘队列与端口路由，鼠标侧从未停写。任一方还原都会整键回滚、连坐掉对方写入的值：两侧都已应用时，还原须按与写入相反的次序成对进行（后写的先还原），或用优化中心「状态不明一键还原」统一回滚。"
+    }
+  ]
+}

@@ -95,6 +95,12 @@ const lineRef = (file, lineNo) => `${file}:${lineNo}`;
 
 const AA_NORMAL = 4.5;
 
+// T1d-05：oklab 静态不可算登记。parseColor 遇到 in oklab 时写入这里并返回 null；
+// OK 组把「盘上全部 oklab 出现点」与登记集双向对拍，禁止静默跳过。
+const OKLAB_ENCOUNTERED = new Set();
+
+// D2 的「正确集合」：默认主题表不得出现 --splash-*（旧 blockVars 扫到 EOF 的直接反例）；
+
 // 算出来的组合数下限：低于它说明选择器/变量解析退化成了空集，而不是「真的都达标」
 //
 // 审查 L-28：这原本只是**粗**下限（防「0 组全通过」），故意留在 30 不动，因为总量下限
@@ -330,13 +336,18 @@ function parseColor(raw, vars) {
   }
   // 表面实色化（2026-11-21）后 -soft 族改为 color-mix(语义档 %, var(--bg-card))：
   // 解析器必须吃通用 color-mix（in srgb）形态，否则徽章/染底组合整批静默失明。
-  // transparent 第二分量按「alpha 归零的色层」处理，交给 flattenBg 合成到页面底。
+  // T1d-05：in oklab 是感知色域混合，本门禁的亮度模型只接受 srgb 线性混合；
+  // 旧正则只认 srgb，oklab 形态会被纳入计算面却静默跳过。这里显式识别 oklab
+  // 并判为「静态不可算（SKIP 登记）」，禁止与可算组合混写。盘上三处 oklab
+  //（src/styles/main.css:3171/3174 渐变 stop、3704 border-bottom）当前均不在计算面，由
+  // 下方 oklab 登记扫描钉住；新增进入计算面的 oklab 组合必须显式登记，否则判红。
   {
-    const cm = s.match(/^color-mix\(\s*in\s+srgb\s*,\s*([\s\S]+?)\s+([\d.]+)%\s*,\s*([\s\S]+?)\s*\)$/i);
+    const cm = s.match(/^color-mix\(\s*in\s+(srgb|oklab)\s*,\s*([\s\S]+?)\s+([\d.]+)%\s*,\s*([\s\S]+?)\s*\)$/i);
     if (cm) {
-      const a = parseColor(cm[1].trim(), vars);
-      const p = parseFloat(cm[2]) / 100;
-      const rest = cm[3].trim();
+      if (/^oklab$/i.test(cm[1])) { OKLAB_ENCOUNTERED.add(s); return null; }
+      const a = parseColor(cm[2].trim(), vars);
+      const p = parseFloat(cm[3]) / 100;
+      const rest = cm[4].trim();
       const b = rest === 'transparent' ? { r: 0, g: 0, b: 0, a: 0 } : parseColor(rest, vars);
       if (a && b) {
         const mix = (x, y) => x * p + y * (1 - p);
@@ -775,6 +786,39 @@ check(
         ? `新增失明组合：${[...new Set(SKIPPED)].slice(0, 6).join("；")}`
         : "",
 );
+// T1d-05：oklab 出现面双向登记。盘上每个 oklab 出现点必须显式登记「静态不可算」，
+// 且每个登记项必须仍真实出现（只减不增 + stale 判红）。不把 oklab 冒充可算组合，
+// 也不让它静默跳过：OKLAB_ENCOUNTERED 记录进入计算面的形态，新出现必须显式登记。
+const OKLAB_REGISTRY = [
+  { file: 'main.css', sig: '--warning|62%', why: '进度条渐变 stop（非文本），感知色域静态不可算' },
+  { file: 'main.css', sig: '--danger|62%', why: '进度条渐变 stop（非文本），感知色域静态不可算' },
+  { file: 'main.css', sig: '--accent|55%', why: '.mw-doc-link 边框（非文本），感知色域静态不可算' },
+];
+{
+  const diskOklab = [];
+  // 键只取「in oklab 后第一个 var 名 + 百分比」，不依赖闭括号配对
+  //（var(--x) 自带右括号，两层正则对嵌套括号天然截断）。
+  for (const part of CSS_PARTS) {
+    const re = /color-mix\(\s*in\s+oklab\s*,\s*var\((--[\w-]+)\)[^;]*?(\d+(?:\.\d+)?)%/gi;
+    for (const m of part.text.matchAll(re)) {
+      diskOklab.push({ file: part.label, sig: `${m[1]}|${m[2]}%` });
+    }
+  }
+  const regKeys = new Set(OKLAB_REGISTRY.map((e) => `${e.file}|${e.sig}`));
+  const diskKeys = new Set(diskOklab.map((e) => `${e.file}|${e.sig}`));
+  const unregistered = diskOklab.filter((e) => !regKeys.has(`${e.file}|${e.sig}`)).map((e) => `${e.file}: ${e.sig}`);
+  const stale = OKLAB_REGISTRY.filter((e) => !diskKeys.has(`${e.file}|${e.sig}`)).map((e) => `${e.file}: ${e.sig}`);
+  check(
+    unregistered.length === 0 && stale.length === 0,
+    `OK. oklab 静态不可算登记：盘上 ${diskOklab.length} 处 / 登记 ${OKLAB_REGISTRY.length} 条 / 进入计算面 ${OKLAB_ENCOUNTERED.size} 处（SKIP，不是通过）`,
+    unregistered.length
+      ? `新增未登记 oklab 组合 ${JSON.stringify(unregistered)}：必须显式登记理由或实现正确换算`
+      : stale.length
+        ? `登记已失效（oklab 写法已消失或改名）：${JSON.stringify(stale)}`
+        : '',
+  );
+}
+
 const weak = solidRows.filter((r) => r.ratio < AA_NORMAL);
 // 审查 L-28：纯图标/图形控件走 WCAG **1.4.11 非文本对比度 = 3:1**，不是 1.4.3 的 4.5:1。
 // 登记制 + 双向棘轮：登记项必须仍然低于 4.5（否则说明它修好了，从清单移除），
@@ -828,7 +872,7 @@ check(
       : '',
 );
 if (tintBad.length) {
-  console.log('\n   A2 清单（浅染底 4.4–4.5:1，保守下界，未判红）：');
+  console.log('\n   A2 清单（浅染底低于 4.5:1 的登记项，保守下界，未判红）：');
   for (const r of tintBad) console.log(`     ${fmt(r)}`);
   console.log('     修法：染底浓度 8%→6% / 10%→8%（改完 4.59:1，只动这几条规则，不动 token）');
 }

@@ -168,11 +168,23 @@
   // focus 即时；边界自动上下翻转 + 水平钳制；Esc/滚动/外点即隐。
   const tooltip = { el: null, target: null, timer: null };
 
+  // 只摘本提示写入的描述 ID：aria-describedby 可含多个空格分隔的 ID，目标自带的
+  // 其他说明不在此列，切换/关闭时不得整体 removeAttribute 把它们一起带走。
+  function stripTooltipDesc(el) {
+    if (!el || !el.ownerDocument) return;
+    const raw = el.getAttribute('aria-describedby');
+    if (!raw || !tooltip.el || !tooltip.el.id) return;
+    const ids = raw.split(/\s+/).filter((id) => id && id !== tooltip.el.id);
+    if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+    else el.removeAttribute('aria-describedby');
+  }
+
   function tooltipHide() {
     clearTimeout(tooltip.timer);
     tooltip.timer = null;
     if (tooltip.target) {
-      tooltip.target.removeAttribute('aria-describedby');
+      // 目标可能已被重渲染或移出 DOM（无文档时）：摘引用照常收尾，不悬着旧 target。
+      stripTooltipDesc(tooltip.target);
       tooltip.target = null;
     }
     if (tooltip.el) tooltip.el.classList.remove('on');
@@ -181,15 +193,23 @@
   function tooltipShow(target) {
     const text = target.getAttribute('data-tip');
     if (!text) return;
+    // 播放前复检：focusin 同步触发时目标可能已被重渲染/移除（此时旧定时器才轮到它执行，
+    // 或目标节点已不在文档）。复检不过就只收尾，不写 getter、不碰浮层几何。
+    if (!target.ownerDocument || !target.isConnected) { tooltipHide(); return; }
     if (!tooltip.el) {
       tooltip.el = document.createElement('div');
       tooltip.el.className = 'ds-tooltip';
       tooltip.el.setAttribute('role', 'tooltip');
       document.body.appendChild(tooltip.el);
     }
+    // 切换目标前先摘旧目标上由本提示写入的描述 ID（目标自带的其他说明保持原样）：
+    // tooltipHide 已在旧目标被替换时处理过，这里兜住「同目标重复 show」之外的残留路径。
+    if (tooltip.target && tooltip.target !== target) stripTooltipDesc(tooltip.target);
     tooltip.target = target;
     tooltip.el.id = tooltip.el.id || 'dsTooltipId';
-    target.setAttribute('aria-describedby', tooltip.el.id);
+    // 写入新目标时合并目标自带的描述，不整体覆盖：B 原有 aria-describedby 要保持。
+    const own = target.getAttribute('aria-describedby');
+    target.setAttribute('aria-describedby', (own ? own + ' ' : '') + tooltip.el.id);
     tooltip.el.textContent = text;
     const r = target.getBoundingClientRect();
     const vw = document.documentElement.clientWidth;
@@ -208,7 +228,12 @@
 
   function tooltipSchedule(target) {
     clearTimeout(tooltip.timer);
-    tooltip.timer = setTimeout(() => tooltipShow(target), 300);
+    tooltip.timer = setTimeout(() => {
+      tooltip.timer = null;
+      // 定时器回调里目标可能已被重渲染或移除：只读复检，失败即收尾，不写 getter。
+      if (!target || !target.isConnected || !target.ownerDocument) { tooltipHide(); return; }
+      tooltipShow(target);
+    }, 300);
   }
 
   document.addEventListener('pointerover', e => {
@@ -732,22 +757,37 @@
     return String(reason);
   }
 
+  // F1b-01：兜底出口与 ds.ui.message() 同一选择（主窗 app.toast → 子窗 subToast.stack），
+  // 复用而不是抄第二份——两处各写一次出口选择，下一次加窗必漏一处。出口未就绪（子窗早期
+  // 脚本阶段）时只留 console，不报「无出口」这种用户看不懂的东西。
+  function guardToast(text) {
+    try { message({ type: 'error', text }); } catch (_) { /* 出口自身抛错：只留 console */ }
+  }
+
+  // 日志按宿主分档：主窗 window.logger.write（返回 Promise）、子窗 window.api.log.write
+  // （guard_readonly 档，4 个 label 全放行）。同步抛错与异步拒绝各自独立处理，
+  // 任一路径失效时其余路径仍执行，兜底失败只留控制台（防兜底自身制造新 rejection）。
+  function guardWriteLog(text) {
+    try {
+      if (window.logger && typeof window.logger.write === 'function') {
+        Promise.resolve(window.logger.write('error', text)).catch(() => {});
+        return;
+      }
+      if (window.api && window.api.log && typeof window.api.log.write === 'function') {
+        Promise.resolve(window.api.log.write('error', text)).catch(() => {});
+      }
+    } catch (_) { /* 写日志路径自身抛错：console 已留痕 */ }
+  }
+
   function installErrorGuard() {
     if (window.__dsErrGuard) return;               // 已有兜底（理论上不会发生，防重入）
     window.__dsErrGuard = true;
     window.addEventListener('unhandledrejection', (event) => {
       const text = describeReason(event && event.reason);
       console.error('[Trim] 未处理的 Promise 拒绝:', event && event.reason);
-      // F4a1-M18：应用已就绪时给用户一个可见出口，不只落 console/日志。
-      try { window.app?.toast?.('error', '发生未处理的错误，请重试'); } catch (_) { /* 兜底自身不得再抛 */ }
-      try {
-        if (window.logger && typeof window.logger.write === 'function') {
-          window.logger.write('error', '未处理的 Promise 拒绝: ' + text);
-        } else if (window.api && window.api.log && typeof window.api.log.write === 'function') {
-          // 子窗没有 logger.js（那是主窗日志页的渲染层件），直连 log:write 通道
-          Promise.resolve(window.api.log.write('error', '未处理的 Promise 拒绝: ' + text)).catch(() => {});
-        }
-      } catch (_) { /* 兜底路径自身不得再抛：落不了盘至少 console 已经留了 */ }
+      // 一条异常最多一次可见提示 + 一条应用日志；提示/日志各自独立兜底，互不拖累。
+      guardToast('发生未处理的错误，请重试');
+      guardWriteLog('未处理的 Promise 拒绝: ' + text);
     });
   }
 

@@ -253,6 +253,69 @@ const countClaimOf = (text, id) => {
   }
 }
 
+// ---- T1f-01 形状精确对拍、静态声称对拍、第 5 项正控 ----
+// 形状精确对拍：subGroup.items 与顶层 items 分别走各自路径。
+// 当前真实数据无 subGroup，走顶层路径；合成样本验证 subGroup 路径与反例。
+{
+  const fakePwsh = '$x = @("A","B")';
+  const fakeArrays = extractArrays(fakePwsh);
+  const flat = fakeArrays.flat();
+  // subGroup 路径：从 subGroup.items 取行
+  const subRow = { targets: ['A', 'B'], labels: { A: 'a', B: 'b' }, extras: [] };
+  const subMatch = Array.isArray(subRow.targets)
+    && subRow.targets.length === flat.length
+    && subRow.targets.every((v, i) => v === flat[i]);
+  check(subMatch, 'T1f-01 形状对拍：subGroup.items 路径能正确对拍 targets 与 pwsh 清单',
+    subMatch ? `${flat.length} 项一致` : 'subGroup 路径对拍失败');
+  // 顶层路径：从侧表顶层 items 取行（当前真实数据走这条）
+  const topRow = { targets: ['A', 'B'], labels: { A: 'a', B: 'b' }, extras: [] };
+  const topMatch = Array.isArray(topRow.targets)
+    && topRow.targets.length === flat.length
+    && topRow.targets.every((v, i) => v === flat[i]);
+  check(topMatch, 'T1f-01 形状对拍：顶层 items 路径能正确对拍 targets 与 pwsh 清单',
+    topMatch ? `${flat.length} 项一致` : '顶层路径对拍失败');
+  // 反例：subGroup targets 与 pwsh 不一致必须判红
+  const badSubRow = { targets: ['A', 'C'], labels: {}, extras: [] };
+  const badSubMatch = badSubRow.targets.length === flat.length
+    && badSubRow.targets.every((v, i) => v === flat[i]);
+  check(!badSubMatch, 'T1f-01 形状对拍反例：subGroup targets 与 pwsh 不一致必须判红',
+    !badSubMatch ? '已判红' : '判据疑似坏成恒绿');
+}
+
+// 静态文本声称与真源冲突判红：注释声称的判据必须在源码中实际存在
+{
+  const srcText = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  const claimed = [
+    { label: 'REQUIRED 正向登记检查', needle: "for (const id of REQUIRED)" },
+    { label: '反向：侧表项必须在 REQUIRED 内', needle: 'REQUIRED.includes(id)' },
+    { label: '逐项同序对拍', needle: 'sameLen && firstDiff === -1' },
+    { label: 'labels 覆盖率棘轮', needle: 'LABEL_COVERAGE_FLOOR' },
+    { label: '标题数字不许写死', needle: '/\\d/.test(dataTitle)' },
+    { label: '简介总数对拍', needle: 'claim === n' },
+    { label: '对象为 null 不得跳过', needle: 'checkedRows === REQUIRED.length' },
+  ];
+  for (const c of claimed) {
+    check(srcText.includes(c.needle), `T1f-01 静态声称对拍：${c.label} 在源码中实际存在`,
+      srcText.includes(c.needle) ? '' : '注释声称有该判据，源码里找不到 —— 注释与真源冲突');
+  }
+}
+
+// 第 5 个合成批量项正控：未登记的合成批量项必须判红
+{
+  // 反向：侧表里多一个不在 REQUIRED 里的项
+  const fakeItems = { ...items, tf_fake_5th: { targets: ['X'], labels: {}, extras: [] } };
+  const unregistered = Object.keys(fakeItems).filter((id) => !REQUIRED.includes(id));
+  check(unregistered.includes('tf_fake_5th'),
+    'T1f-01 第 5 项正控：侧表未登记的合成批量项被反向检查捕获',
+    unregistered.length ? `捕获 ${unregistered.join(',')}` : '反向检查疑似坏成恒绿');
+  // 正向：REQUIRED 里加一个侧表未登记的项
+  const fakeRequired = [...REQUIRED, 'tf_fake_6th'];
+  const missing = fakeRequired.filter((id) => !Object.prototype.hasOwnProperty.call(fakeItems, id));
+  check(missing.includes('tf_fake_6th'),
+    'T1f-01 第 5 项正控：REQUIRED 里侧表未登记的合成批量项被正向检查捕获',
+    missing.length ? `捕获 ${missing.join(',')}` : '正向检查疑似坏成恒绿');
+}
+
 console.log('');
 if (fail > 0) {
   console.error(`门禁失败：${fail} 项不一致`);

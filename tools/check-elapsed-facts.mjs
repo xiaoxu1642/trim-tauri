@@ -171,22 +171,73 @@ function scanFailPathTimer(src, failRe) {
 // （`elapsed()` 调用）。只写字段名不计算 = 假绿（`"elapsedMs": 0` 恒成立）。
 //
 // ⚠️ **per-domain needle，不能只查字段名**：`perf.rs` 的 diskbench 早就有
-// `elapsedMs`（`:369`），只查 `"elapsedMs"` 的话，mem-clean 那处被删掉时
+// `elapsedMs`（`:637`），只查 `"elapsedMs"` 的话，mem-clean 那处被删掉时
 // 断言依然会绿 —— 这就是「同一个文件里另一处同名字段顶包」的假绿。
 // 所以每个域登记**它自己那处**的精确形态。
+// T1b-M04：登记全集覆盖现算 4 个 `elapsedMs` 产出点——included=本门禁 A/B/C
+// 三组的判定对象（startup / perf mem-clean），excluded=另外两个有独立消费链的
+// 产出点（perf diskbench 指标 / scan summary，均有各自校验，不在此重复判）。
+// 新增产出点未登记即红；排除项理由缺失也红。
 const DOMAINS = [
   {
     label: 'startup（启动项删除）',
     src: startupCode,
     needle: '"elapsedMs".into(),',
+    included: true,
+    why: 'E4 结果字段判定对象：startup.rs set_result_entry',
   },
   {
     label: 'perf（内存清理分区）',
     src: perfCode,
     needle: '\\"elapsedMs\\":{elapsed_ms}',
+    included: true,
+    why: 'E4 结果字段判定对象：perf.rs mem_clean results',
+  },
+  {
+    label: 'perf diskbench（磁盘跑分输出）',
+    src: perfCode,
+    needle: '\\"elapsedMs\\":{}',
+    included: false,
+    why: '磁盘跑分指标输出，独立 bench 契约校验，不属于 results[] 的 E4 判定面',
+  },
+  {
+    label: 'scan summary（扫描摘要）',
+    src: read('native-scanner', 'src', 'scan.rs'),
+    needle: '("elapsedMs", t0.elapsed().as_millis().to_string())',
+    included: false,
+    why: '扫描摘要 kind=summary 字段，独立扫描契约校验，不属于 results[] 的 E4 判定面',
   },
 ];
+const registered = new Set(DOMAINS.map((d) => `${d.src === startupCode ? 'startup.rs' : 'perf.rs/scan.rs'}:${d.needle}`));
 for (const d of DOMAINS) {
+  if (!d.why || !d.why.trim()) check(false, `T1b-M04 ${d.label} 缺登记理由`, 'included/excluded 必须写明为何纳入或排除');
+}
+// 现算「源码里出现 elapsedMs 产出形态但未登记」的点：以每个源文件为对象，
+// 凡出现 `"elapsedMs"` 写入形态而该形态未被 DOMAINS 任一 needle 覆盖即红。
+const ELAPSED_SOURCE_FILES = [
+  ['src-tauri/src/commands/startup.rs', read('src-tauri', 'src', 'commands', 'startup.rs')],
+  ['native-scanner/src/perf.rs', read('native-scanner', 'src', 'perf.rs')],
+  ['native-scanner/src/scan.rs', read('native-scanner', 'src', 'scan.rs')],
+];
+for (const [label, src] of ELAPSED_SOURCE_FILES) {
+  // 只认产出形态： `"elapsedMs".into()` / `\"elapsedMs\":{占位符}` / `("elapsedMs", ...)`
+  // `{占位符}` 排除测试断言里的固定数字 `"elapsedMs":12928`（那是期望值，不是产出点）。
+  const sites = [...src.matchAll(/"elapsedMs"\.into\(\)|\\"elapsedMs\\":\{[\w\}]|\("elapsedMs",/g)]
+    .map((m) => src.slice(0, m.index).split('\n').length);
+  if (sites.length === 0) {
+    check(false, `T1b-M04 ${label}：elapsedMs 产出点 0 命中（判定失明或源码形态变了）`);
+    continue;
+  }
+  const unregistered = sites.filter((line) => {
+    const text = src.split('\n')[line - 1];
+    return !DOMAINS.some((d) => text.includes(d.needle) || d.needle.includes(text.trim()));
+  });
+  check(unregistered.length === 0,
+    `T1b-M04 ${label}：${sites.length} 处 elapsedMs 产出点全部登记（行 ${sites.join(',')}）`,
+    unregistered.length ? `未登记产出点：行 ${unregistered.join(',')}` : '');
+}
+for (const d of DOMAINS) {
+  if (!d.included) continue;
   const hasField = d.src.includes(d.needle);
   const hasCalc = /\.elapsed\(\)/.test(d.src);
   check(
@@ -198,6 +249,7 @@ for (const d of DOMAINS) {
       : hasCalc ? '' : '字段名在但没有任何 elapsed() 计算 ⇒ 恒为 0 的假绿',
   );
 }
+console.log(`  · T1b-M04 elapsedMs 登记：${DOMAINS.length} 处（included ${DOMAINS.filter((d) => d.included).length} / excluded ${DOMAINS.filter((d) => !d.included).length}）`);
 
 // ============================================================
 // B. 耗时不得参与判定
@@ -252,7 +304,8 @@ if (fail > 0) {
   console.error(`E4 耗时字段门禁失败 ${fail} 项。`);
   process.exit(1);
 }
-console.log('✓ E4 耗时字段：两个域都带、都不参与判定、失败路径都计时');
+const includedLabels = DOMAINS.filter((d) => d.included).map((d) => d.label);
+console.log(`✓ E4 耗时字段：${includedLabels.length} 个判定域（${includedLabels.join('、')}）都带耗时字段、耗时不参与判定、失败路径都计时；另有 ${DOMAINS.length - includedLabels.length} 处登记排除项`);
 
 // ============================================================
 // POSITIVE_CONTROLS（正向自检）

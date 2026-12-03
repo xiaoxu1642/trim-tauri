@@ -73,7 +73,9 @@ const rustOverview = R('src-tauri/src/commands/optimizer/overview.rs');
 const rustBackup = R('src-tauri/src/commands/optimizer/backup_restore.rs');
 
 let fail = 0;
+let assertions = 0;
 function check(ok, name, detail) {
+  assertions++;
   console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ' —— ' + detail : ''}`);
   if (!ok) fail++;
 }
@@ -754,5 +756,5 @@ function sideMarkerProblem(src, field, sideName, anchor) {
   }
 }
 
-console.log(`\n${fail === 0 ? '门禁通过' : `${fail} 项未通过`}`);
+console.log(`\n${fail === 0 ? `check-dynamic: 全部通过（实际断言 ${assertions} 项，失败 0 项）` : `check-dynamic: 实际失败 ${fail} 项 / 共 ${assertions} 项断言`}`);
 process.exit(fail === 0 ? 0 : 1);

@@ -103,6 +103,11 @@ const assertAllEqual = (label, re, truth) => {
 
 assertAllEqual('1. 清理项总数 = cleanup-rules.json 实数', /共\s*(\d+)\s*个清理项/g, cleanupTotal);
 assertAllEqual('2. 清理库条数 = cleanup-rules.json 实数', /清理库\s*(\d+)\s*条/g, cleanupTotal);
+// T1k-M01：readme 总览表格里的数字也进同一组真源对拍，杜绝正文改了表格不改。
+// 表格措辞「大类 + 磁盘清理项数、区域 + 内存清理」「优化项数 + 启动项」共用正文真源。
+assertAllEqual('2b. 概览表格磁盘清理项数 = cleanup-rules.json 实数', /\d+\s*大类\s*(\d+)\s*项磁盘清理/g, cleanupTotal);
+assertAllEqual('3d. 概览表格优化项数 = optimizer-runtime.json 实数', /(\d+)\s*项优化、启动项/g, optTotal);
+
 assertAllEqual('3. 优化项总数 = optimizer-runtime.json 实数', /共\s*(\d+)\s*个优化项/g, optTotal);
 // 3b/3c（v2-R3 补）：本节初版只有「共 N 个优化项」这一种措辞进了对拍，于是
 // 「110 个优化项按 12 个分组」（使用步骤）与「110 项里有 14 项高风险」（重要提示）
@@ -276,6 +281,7 @@ const regionUsable = Number.isFinite(regionTotal) ? regionTotal - regionUnavaila
 check(Number.isFinite(regionUsable), 'memoryclean.js REGIONS 可解析',
   `共 ${regionTotal} 项 / 灰显 ${regionUnavailable} / 可勾选 ${regionUsable}`);
 assertAllEqual('11. 内存清理可勾选区域数 = REGIONS 实算', /按\s*(\d+)\s*个区域勾选/g, regionUsable);
+assertAllEqual('11b. 概览表格内存区域数 = REGIONS 实算', /(\d+)\s*区域内存清理/g, regionUsable);
 
 // 12. 网络检测诊断项数：readme「N 项只读诊断」⇄ netcheck.js ITEM_META 键数
 //     （该表注释自述「键名与后端回传 items 一致」——前端表即口径真源）。

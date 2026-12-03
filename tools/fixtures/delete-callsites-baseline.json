@@ -2,8 +2,8 @@
   "_说明": "删除原语调用点棘轮基线：由 `node tools/check-delete-callsites.mjs --write` 现算回填，禁止手抄。顶层 api→file→count 保留棘轮口径，details 记录文件/函数/API/行锚点，meta 记录生成器版本与输入哈希。",
   "meta": {
     "generatorVersion": "p1-04e-v1",
-    "inputHash": "3986fc465fddfeb7",
-    "callCount": 419,
+    "inputHash": "1297d9b212eb1129",
+    "callCount": 422,
     "cleanupCallCount": 93
   },
   "details": [
@@ -311,13 +311,13 @@
       "api": "RegDeleteValueW",
       "file": "src-tauri/src/engine/native/contextmenu.rs",
       "fn": "toggle_cm_item",
-      "anchor": "let _ = RegDeleteValueW(hk2, PCWSTR(nm.as_ptr()));"
+      "anchor": "let r = RegDeleteValueW(hk2, PCWSTR(nm.as_ptr()));"
     },
     {
       "api": "RegDeleteValueW",
       "file": "src-tauri/src/engine/native/peripheral.rs",
       "fn": "peripheral_apply",
-      "anchor": "None => RegDeleteValueW(hk, PCWSTR(nm.as_ptr())),"
+      "anchor": "let d = RegDeleteValueW(hk, PCWSTR(nm.as_ptr()));"
     },
     {
       "api": "RegDeleteValueW",
@@ -1630,6 +1630,18 @@
     {
       "api": "remove_dir_all",
       "file": "src-tauri/src/engine/restore_pack.rs",
+      "fn": "begin_never_overwrites_existing_batch",
+      "anchor": "let _ = std::fs::remove_dir_all(&dir);"
+    },
+    {
+      "api": "remove_dir_all",
+      "file": "src-tauri/src/engine/restore_pack.rs",
+      "fn": "drop",
+      "anchor": "let _ = std::fs::remove_dir_all(&self.0);"
+    },
+    {
+      "api": "remove_dir_all",
+      "file": "src-tauri/src/engine/restore_pack.rs",
       "fn": "drop",
       "anchor": "let _ = std::fs::remove_dir_all(&self.a);"
     },
@@ -2194,6 +2206,12 @@
     {
       "api": "remove_file",
       "file": "src-tauri/src/engine/paths.rs",
+      "fn": "学习库迁移_锁下重查且损坏源拒发布",
+      "anchor": "std::fs::remove_file(new_root.join( )).unwrap();"
+    },
+    {
+      "api": "remove_file",
+      "file": "src-tauri/src/engine/paths.rs",
       "fn": "prune_backups_reports_read_error",
       "anchor": "std::fs::remove_file(&file).expect( );"
     },
@@ -2554,7 +2572,7 @@
     "src-tauri/src/engine/native/cleanup.rs": 12,
     "src-tauri/src/engine/native/startup.rs": 3,
     "src-tauri/src/engine/native/syspanel.rs": 4,
-    "src-tauri/src/engine/paths.rs": 1,
+    "src-tauri/src/engine/paths.rs": 2,
     "src-tauri/src/engine/reg_backup.rs": 5,
     "src-tauri/src/engine/restore_pack.rs": 8,
     "src-tauri/src/pwsh/mod.rs": 3,
@@ -2584,7 +2602,7 @@
     "src-tauri/src/engine/paths.rs": 12,
     "src-tauri/src/engine/protect.rs": 5,
     "src-tauri/src/engine/reg_backup.rs": 14,
-    "src-tauri/src/engine/restore_pack.rs": 18,
+    "src-tauri/src/engine/restore_pack.rs": 20,
     "src-tauri/src/pwsh/mod.rs": 9,
     "src-tauri/src/security/mod.rs": 11,
     "src-tauri/src/testutil.rs": 2,

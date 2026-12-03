@@ -177,6 +177,26 @@ function main() {
     }
   }
 
+  // ---- 4e P2-X01 外部工具句柄完整保留（合入 M-08，不另建门禁） ----
+  // 清理规则的 note / detect 文本允许提及外部工具（powercfg / reg.exe / schtasks 等），
+  // 但必须是完整的「工具名 + 开关」形态：截半的裸工具名（如只写 `powercfg` 或
+  // `reg.exe` 后直接断行）会让读者误以为规则在无参调用外部工具，属于外部句柄失配。
+  // 与 check-doc-refs U8 4a 同一口径：完整保留，截半即红。
+  {
+    const raw = fs.readFileSync(file, 'utf8');
+    const TOOLS = ['powercfg', 'reg.exe', 'schtasks', 'takeown', 'icacls', 'taskkill'];
+    const truncated = [];
+    for (const tool of TOOLS) {
+      const re = new RegExp(`${tool.replace('.', '\\.')}(?![\\s/\\-a-z0-9])`, 'gi');
+      for (const m of raw.matchAll(re)) {
+        const line = raw.slice(0, m.index).split('\n').length;
+        truncated.push(`L${line}: ${m[0]}（外部工具句柄被截半，缺开关/参数）`);
+      }
+    }
+    if (truncated.length) fail(`[P2-X01] 外部工具句柄失配：${truncated.slice(0, 8).join('；')}`);
+    console.log(`✓ P2-X01 外部工具句柄完整保留（${TOOLS.length} 类工具名，截半 ${truncated.length} 处）`);
+  }
+
   // 4a winapp2Version 冻结棘轮（值取自契约表，改值必须同时改表 ⇒ 留痕）
   const frozen = schema.cleanup[FROZEN_KEY];
   if (!frozen) {

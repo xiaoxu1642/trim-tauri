@@ -492,6 +492,9 @@
   }
 
   async function anFetch(paths, label) {
+    // F4b-02：在途闸门提到入栈前 —— 旧顺序先 push+renderAnBreadcrumb 再 anScan 内部
+    // 才查 an.scanning，首层在途时点第二层会让面包屑变成第二层而正文仍是第一层。
+    if (an.scanning) return;
     const key = anLayerKey(paths);
     if (an.trail.length === 0 || anCurrent().key !== key) {
       an.trail.push({ key, label, paths });
@@ -523,6 +526,9 @@
       });
       stopFakeProgress(cfg);
       setProgress(cfg, 100, '分析完成');
+      // N1b-01：深层目录未计入体积必须对用户可见，不能只写「分析完成」。
+      const anNotes = finderScanNotes(resp);
+      if (anNotes.length) window.app?.toast?.('warning', anNotes.join('；'));
       renderAn();
     } catch (e) {
       hideProgress(cfg);
@@ -949,6 +955,9 @@
     if (sm && sm.childrenTruncated === 'true') {
       html += `<tr><td colspan="4"><span class="finder-name-text" style="opacity:.6">子目录过多，仅显示最大的 200 个</span></td></tr>`;
     }
+    if (sm && sm.depthTruncated === 'true') {
+      html += `<tr><td colspan="4"><span class="finder-name-text" style="opacity:.6">深层目录未计入体积（已达扫描深度上限）</span></td></tr>`;
+    }
     html += '</tbody></table>';
     el.innerHTML = html;
   }
@@ -1074,6 +1083,9 @@
     const droppedCount = Number(resp.droppedRoots) || 0;
     if (droppedCount > 0) notes.push(`${droppedCount} 个扫描目录无效，未扫描`);
     if (resp.rootsTruncated) notes.push('扫描目录数量超上限，部分目录未扫描');
+    // N1b-01：summary.depthTruncated = 深层目录未计入体积（总量因此偏小）
+    const sm = resp.data && resp.data.find ? (resp.data.find(r => r.kind === 'summary') || null) : null;
+    if (sm && sm.depthTruncated === 'true') notes.push('深层目录未计入体积（已达扫描深度上限）');
     return notes;
   }
 

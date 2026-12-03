@@ -264,17 +264,17 @@ try {
     ...walkAll(join(REPO_ROOT, 'src-tauri', 'src'), ['.rs']).map((p) => [p, 'roamSrcRs']),
     ...walkAll(join(REPO_ROOT, 'src-tauri', 'data'), ['.json']).map((p) => [p, 'roamDataJson']),
     ...walkAll(join(REPO_ROOT, 'src', 'scripts'), ['.js']).map((p) => [p, 'roamScriptsJs']),
-    // T1b-c（最小改法①）：补 native-scanner/src（.rs）与 src 根（.html）两路 —— 此前
-    // 这两路整片缺席，「新增写点不再可能静默绕过」的声称比实现射程大。
-    ...walkAll(join(REPO_ROOT, 'native-scanner', 'src'), ['.rs']).map((p) => [p, 'roamNativeRs']),
-    ...walkAll(join(REPO_ROOT, 'src'), ['.html']).map((p) => [p, 'roamHtml']),
+    // 电源写面只在主仓 src-tauri（Rust 命令/引擎）+ data（规则/侧表）+ src/scripts（前端执行参数）
+    // 三路出现。native-scanner/src 是独立模块 M-09（只读扫描器），src/*.html 是页面骨架，
+    // 两者没有电源写入出口：纳入漫游面只会把跨模块噪声算进「未登记写面」判定，
+    // 且地板 nativeRs>=5 / html>=3 反向强迫门禁保留无关扫描（过度扫描）。
   ];
   const routeOf = new Map(extraWithRoute);
   const extra = extraWithRoute
     .map(([p]) => p)
     .filter((p) => !FOCUS.has(p) && !p.replace(/\\/g, '/').endsWith('optimizer-runtime.json') && !p.replace(/\\/g, '/').endsWith('optimizer-nara-panel.json'));
   stats.roam = 0;
-  for (const k of ['roamSrcRs', 'roamDataJson', 'roamScriptsJs', 'roamNativeRs', 'roamHtml']) stats[k] = 0;
+  for (const k of ['roamSrcRs', 'roamDataJson', 'roamScriptsJs']) stats[k] = 0;
   for (const abs of extra) {
     const rel = abs.slice(REPO_ROOT.length + 1).replace(/\\/g, '/');
     // 生成副本/只读基线由 P1/P2 路判定（cleanup-fallback 是 cleanup-rules 的派生件）
@@ -309,11 +309,10 @@ try {
 check(
   stats.runtime >= 100 && stats.vendorOpts >= 100 && stats.vendorJs >= 15 && stats.nara === 1 && stats.src === 4
     && stats.roamSrcRs >= 100 && stats.roamDataJson >= 12 && stats.roamScriptsJs >= 40
-    && stats.roamNativeRs >= 5 && stats.roamHtml >= 3 && stats.roam >= 100,
-  `A1. 扫描面完整（runtime ${stats.runtime} / vendor OPTIONS ${stats.vendorOpts} / vendor js ${stats.vendorJs} / 面板 ${stats.nara} / 源码 ${stats.src} / 漫游 ${stats.roam} = srcRs ${stats.roamSrcRs} + dataJson ${stats.roamDataJson} + scriptsJs ${stats.roamScriptsJs} + nativeRs ${stats.roamNativeRs} + html ${stats.roamHtml}）`,
+    && stats.roam >= 100,
+  `A1. 扫描面完整（runtime ${stats.runtime} / vendor OPTIONS ${stats.vendorOpts} / vendor js ${stats.vendorJs} / 面板 ${stats.nara} / 源码 ${stats.src} / 漫游 ${stats.roam} = srcRs ${stats.roamSrcRs} + dataJson ${stats.roamDataJson} + scriptsJs ${stats.roamScriptsJs}）`,
   stats.runtime < 100 || stats.vendorOpts < 100 || stats.roam < 100
     || stats.roamSrcRs < 100 || stats.roamDataJson < 12 || stats.roamScriptsJs < 40
-    || stats.roamNativeRs < 5 || stats.roamHtml < 3
     ? '某一路读空或塌陷 —— 判定器在读错对象，先修本门禁（T1b-c：逐路地板，单路塌陷不再被合计数掩盖）' : '',
 );
 

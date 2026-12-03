@@ -489,6 +489,12 @@ static HOUSEKEEPING_HANDLE: std::sync::Mutex<Option<std::thread::JoinHandle<()>>
     std::sync::Mutex::new(None);
 
 /// R8-L03：退出前 join housekeeping 线程（有上界，不把退出卡成无限等待）。
+///
+/// R8-01（2026-12-03）：「5s 上界」必须落实到**所有权**，不只是 recv 超时。旧实现在
+/// `Err(_)` 分支后仍无条件 `joiner.join()` —— joiner 自己也是被 join 的线程，它内部
+/// 还在 `handle.join()` 主 worker，超时等于零，上界是假的。修法：超时分支**拿不到也
+/// 不再取** joiner 句柄，直接 return，让两个句柄随进程退出由 OS 回收（线程体是纯
+/// 磁盘 IO，无可泄漏的跨线程资源）。
 fn join_housekeeping_thread() {
     let handle = HOUSEKEEPING_HANDLE
         .lock()
@@ -498,22 +504,26 @@ fn join_housekeeping_thread() {
         return;
     };
     // 线程体是纯磁盘 IO（删日志 / 清隔离件 / 剪报告 / 清临时脚本），
-    // 正常在几百毫秒内结束；join 有上界保护（超时只记 warn，不拖住退出）。
+    // 正常在几百毫秒内结束；join 有上界保护（超时只记 warn，让 joiner 随进程退出回收）。
     let (tx, rx) = std::sync::mpsc::channel();
     let joiner = std::thread::spawn(move || {
         let r = handle.join();
         let _ = tx.send(r.is_ok());
     });
     match rx.recv_timeout(std::time::Duration::from_secs(5)) {
-        Ok(true) => {}
+        Ok(true) => {
+            let _ = joiner.join();
+        }
         Ok(false) => {
             log::write_log("warn", "启动 housekeeping 线程退出时 panic");
+            let _ = joiner.join();
         }
         Err(_) => {
+            // R8-01：超时即「不再等」—— joiner 与主 worker 句柄都不再 join，
+            // 交给进程退出回收；旧写法在这里仍 `joiner.join()`，5s 上界是假的。
             log::write_log("warn", "启动 housekeeping 线程 5s 内未结束，退出不再等待");
         }
     }
-    let _ = joiner.join();
 }
 
 /// 执行体：只调用无 UI 依赖的回收函数 —— 不碰窗口材质、不改保护清单、不重读并覆盖用户
@@ -1415,6 +1425,11 @@ mod tests {
     /// R8-L03：housekeeping 线程句柄必须被退出钩子 join。
     /// 旧写法 `std::thread::spawn(..)` 直接丢弃句柄 ⇒ 退出时这段磁盘 IO 随时被打断。
     /// 判红自证：把 `join_housekeeping_thread();` 从 `on_app_exit` 移除 ⇒ 本用例红。
+    ///
+    /// R8-01（2026-12-03）：上界必须落实到所有权 —— 超时分支不得再 join joiner
+    /// （joiner 内部还在 join 主 worker，无条件 join 会让 5s 上界形同虚设）。
+    /// 判红自证：把 `join_housekeeping_thread` 末尾的 `let _ = joiner.join();` 加回
+    /// `Err(_)` 分支外 ⇒ 本用例红。
     #[test]
     fn r8l03_housekeeping_thread_is_joined_on_exit() {
         let src = prod();
@@ -1435,6 +1450,27 @@ mod tests {
         assert!(
             !spawn.contains("std::thread::spawn(run_startup_housekeeping);"),
             "housekeeping 线程句柄不得被直接丢弃（丢弃 ⇒ 退出时无法 join）"
+        );
+        // R8-01：joiner 只能在「按时返回 / panic」两臂里 join；超时臂必须让句柄随进程退出回收。
+        let jt = code_lines(fn_body("fn join_housekeeping_thread"));
+        assert!(
+            jt.contains("Err(_) => {"),
+            "join 必须有超时分支（没有超时分支就没有上界）"
+        );
+        assert_eq!(
+            jt.matches("joiner.join()").count(),
+            2,
+            "joiner.join 只允许出现在 Ok(true)/Ok(false) 两臂（实得 {} 处，超时臂 join 会让 5s 上界失效）",
+            jt.matches("joiner.join()").count()
+        );
+        let err_at = jt.find("Err(_) =>").expect("超时分支不见了");
+        assert!(
+            !jt[err_at..].contains("joiner.join()"),
+            "超时臂及其后不得再 join joiner（等的仍是内部 handle.join，5s 上界是假的）"
+        );
+        assert!(
+            jt.contains("log::write_log(\"warn\", \"启动 housekeeping 线程 5s 内未结束，退出不再等待\");"),
+            "超时分支必须留 warn（退出承诺要与实际行为一致）"
         );
     }
 

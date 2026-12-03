@@ -84,9 +84,17 @@
   // 鼠标离开窗口 / 窗口失焦时熄灭光斑
   document.addEventListener('pointerleave', function () { setCurrent(null); });
   window.addEventListener('blur', function () { setCurrent(null); });
-  // 滚动只作废几何快照（不灭光斑）：滚动后宿主的视口坐标变了，缓存的 rect 会失准，
-  // 下一次 move 重量一次即可（原实现靠每事件重量自动校正，这里改成按需重量）。
-  window.addEventListener('scroll', function () { currentRect = null; }, { passive: true, capture: true });
+  // F5-04：几何失效统一入口——窗口 resize（含最大化/还原/拖拽调整/浏览器缩放，桌面
+  // WebView2 的旋转同样以 resize 送达）与滚动都走这里。只作废旧快照与在途帧，光斑层和
+  // 已写入的 --spot-x/--spot-y 保持原样（变化期间旧层不失联），下一次有效 pointermove
+  // 由 applySpot 的 !currentRect 分支按真实几何重测；快照稳定期间照旧按宿主缓存复用，
+  // 不增加每次移动的布局读取。
+  function invalidateGeometry() {
+    currentRect = null;
+    if (spotRaf) { cancelAnimationFrame(spotRaf); spotRaf = 0; }
+  }
+  window.addEventListener('scroll', invalidateGeometry, { passive: true, capture: true });
+  window.addEventListener('resize', invalidateGeometry, { passive: true });
 
   // F5-L13：系统「减少动态效果」运行中打开时立刻熄灭在途光斑，不能等下一次 pointermove。
   // 残留的 .spot-active 会让宿主背景/描边保持高亮态；画布虽被 main.css 的 RM 段 display:none

@@ -19,16 +19,24 @@
 
   // A1/A3：新回执字段缺席时 readRunOutcome 返回 null，调用方一律走旧判据。
   // 这里只做「机器原因码 → toast 类型」映射，不新增应用状态机；中文文案仍在各调用点。
+  // F4b-01：键集与 apply.rs 的 run_receipt 字面码对拍补齐（原缺 12 个：
+  // run_in_flight / write_in_flight / unknown_option / direction_conflict / restore_unavailable /
+  // assemble_rejected / no_executable_steps / backup_required / state_write_failed /
+  // restore_staged / restore_failed —— 缺码时 readRunOutcome 兜底成 success，
+  // 「还原失败」会被弹成绿色成功）。
   const REASON_TOAST = {
     success: 'success', ok: 'success', applied: 'success', restored: 'success',
-    restore: 'success',
+    restore: 'success', restore_staged: 'success', restored_pending_verify: 'success',
     already_satisfied: 'info', alreadySatisfied: 'info', no_change: 'info', unchanged: 'info', skipped: 'info',
-    noChange: 'info', skipped_existing: 'info', skippedExisting: 'info', no_restore_path: 'warning', noRestorePath: 'warning',
-    partial: 'warning', partial_write: 'warning', partialWrite: 'warning',
+    noChange: 'info', skipped_existing: 'info', skippedExisting: 'info', no_executable_steps: 'info',
+    no_restore_path: 'warning', noRestorePath: 'warning', run_in_flight: 'warning', write_in_flight: 'warning',
+    direction_conflict: 'warning', confirm_required: 'warning', backup_required: 'warning',
+    restore_unavailable: 'warning', partial: 'warning', partial_write: 'warning', partialWrite: 'warning',
     verify_partial: 'warning', verifyPartial: 'warning', verify_unknown: 'warning', verifyUnknown: 'warning',
-    admin_required: 'warning', adminRequired: 'warning', need_admin: 'warning', needAdmin: 'warning', needConfirm: 'warning',
-    unsupported_step: 'error', unsupportedStep: 'error', failed: 'error', failure: 'error', partial_write_failed: 'error',
-    partialWriteFailed: 'error'
+    admin_required: 'warning', adminRequired: 'warning', need_admin: 'warning', needAdmin: 'warning',
+    unsupported_step: 'error', unsupportedStep: 'error', failed: 'error', failure: 'error',
+    partial_write_failed: 'error', partialWriteFailed: 'error', unknown_option: 'error',
+    assemble_rejected: 'error', state_write_failed: 'error', restore_failed: 'error'
   };
 
   function readRunOutcome(resp) {

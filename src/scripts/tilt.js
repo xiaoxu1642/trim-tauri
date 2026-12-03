@@ -64,21 +64,97 @@
   // 同一帧内与 transform 一起提交，不额外挂监听器（复用下面这条 mousemove）。
   var pendingMx = 50, pendingMy = 50;
 
-  // M3（v3.6.5）N-4：剔除 base 中「旧的 transform 过渡片段」，而不是整条替换。
-  // 原实现：base 只要含 'transform' 就把整个 base 丢掉 → 连带丢弃容器自带的
-  // box-shadow / border-color 等过渡（表现为悬停时阴影/描边由渐变退化为瞬跳）。
-  // 做法：按逗号分段，逐段判定属性名是否为 transform（含厂商前缀），是则丢弃该段，
-  // 其余过渡（颜色/阴影/透明度等）原样保留。
+  // 顶层逗号分段：cubic-bezier() 等函数内的逗号不被切开（F5-02）。
+  // 遍历字符串，只认括号深度为 0 的逗号；产出 trimmed 段数组。
+  function splitTopLevel(str) {
+    var parts = [];
+    var depth = 0;
+    var buf = '';
+    for (var i = 0; i < str.length; i++) {
+      var ch = str[i];
+      if (ch === '(') depth++;
+      else if (ch === ')') depth--;
+      if (ch === ',' && depth === 0) {
+        parts.push(buf.trim());
+        buf = '';
+      } else {
+        buf += ch;
+      }
+    }
+    parts.push(buf.trim());
+    return parts;
+  }
+
+  // 解析单段 transition 为字段对象。
+  // 时间字段按出现序取：第一个是 duration、第二个是 delay（浏览器序列化顺序固定为
+  // 属性名 时长 缓动 延迟）；缺省与浏览器一致：duration 0s / timing ease / delay 0s。
+  function parseTransitionSegment(seg) {
+    var parts = seg.trim().split(/\s+/);
+    var timing = 'ease';
+    var times = [];
+    var property = null;
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      if (/\(/.test(p)) {
+        // cubic-bezier(...) / steps(...) / linear(...)：函数内逗号已由顶层分段保护
+        timing = p;
+      } else if (/^(linear|ease|ease-in|ease-out|ease-in-out)$/.test(p)) {
+        timing = p;
+      } else if (/^-?\d*\.?\d+m?s$/.test(p)) {
+        times.push(p);
+      } else if (property === null) {
+        property = p;
+      }
+    }
+    return {
+      property: property,
+      duration: times[0] || '0s',
+      timing: timing,
+      delay: times[1] || '0s'
+    };
+  }
+
+  // 把字段对象重新拼回 CSS transition 段（属性 时长 缓动 延迟）；默认延迟 0s 省略
+  function formatTransitionSegment(fields) {
+    var out = [fields.property, fields.duration, fields.timing];
+    if (fields.delay && !/^0+\.?0*m?s$/.test(fields.delay)) out.push(fields.delay);
+    return out
+      .filter(function (v) { return v !== null && v !== undefined && v !== ''; })
+      .join(' ');
+  }
+
+  // F5-01 + F5-02：剔除 transform 段（含厂商前缀），展开 all，其余段按原序原样保留。
+  // all 展开为仓内实际宿主（.summary-card / .metric-card / .overview-jump-card）悬停时
+  // 会变化的属性（颜色/背景/描边/阴影/透明度），每项完整继承原段的 duration/timing/delay，
+  // 不再像旧实现那样把时序留在最后一项。保持非 transform 显式段和层叠次序。
+  var ALL_EXPAND = ['background', 'background-color', 'border-color', 'box-shadow', 'color', 'opacity'];
+
   function stripTransformTransition(base) {
     if (!base) return '';
-    return base.split(',')
-      .map(function (seg) { return seg.trim(); })
-      .filter(function (seg) {
-        // 词边界匹配属性名，避免误伤 cubic-bezier/函数名里恰好出现的字样
-        return !/^(?:-(?:webkit|moz|ms|o)-)?transform(?:[\s]|$)/.test(seg);
-      })
-      .filter(Boolean)
-      .join(', ');
+    var segs = splitTopLevel(base);
+    var result = [];
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i];
+      if (!seg) continue;
+      var fields = parseTransitionSegment(seg);
+      // transform 与其顶点序列由本脚本的 MOVE/RESET 段接管，旧段剔除
+      if (/^(?:-(?:webkit|moz|ms|o)-)?transform$/.test(fields.property)) continue;
+      // 单独的 none 段不能与其他段拼在同一份合法列表里；丢弃即「无过渡」，语义不变
+      if (fields.property === 'none') continue;
+      if (fields.property === 'all') {
+        for (var k = 0; k < ALL_EXPAND.length; k++) {
+          result.push(formatTransitionSegment({
+            property: ALL_EXPAND[k],
+            duration: fields.duration,
+            timing: fields.timing,
+            delay: fields.delay
+          }));
+        }
+      } else {
+        result.push(seg);
+      }
+    }
+    return result.join(', ');
   }
 
   function setTransform(el, transform, transition) {
@@ -86,23 +162,23 @@
     // 其余过渡属性（box-shadow / border-color 等）原样保留。
     // F5-M01：transition 通常写在样式表里，行内 style.transition 为空；必须读计算值，
     // 否则行内只写 transform 会把 CSS 的 background/box-shadow 过渡整体覆盖掉。
+    // 基线按元素缓存（dataset.tiltBase/tiltRest）；类名变化视为受控样式变更，重读
+    // 真实样式：先摘掉本脚本写的临时行内 transition，再取计算值，不把临时行内当基线。
     var base = el.dataset.tiltBase;
-    if (base === undefined) {
+    if (base === undefined || el.dataset.tiltBaseSig !== el.className) {
+      el.style.transition = '';
       base = getComputedStyle(el).transition || '';
       el.dataset.tiltBase = base;
-      delete el.dataset.tiltRest; // base 新建/变更 → 合并结果作废（下一句重算）
+      el.dataset.tiltBaseSig = el.className;
+      delete el.dataset.tiltRest;
     }
-    // stripTransformTransition 一次要付 4 趟数组（split/map/filter/filter/join），
-    // 原先每次写样式都重算一遍；base 既已按元素缓存，合并结果同样按元素缓存（性能 v3 ②）
     var rest = el.dataset.tiltRest;
     if (rest === undefined) {
       rest = stripTransformTransition(base);
-      // F5-M01：`transition: all` 与行内 transform 拼接后，后置 all 会覆盖
-      // transform 的时长/缓动，颜色/描边/阴影则时好时坏。展开成显式属性再拼。
-      rest = rest.replace(/(^|,)\s*all(?=\s|$)/g, '$1 background, background-color, border-color, box-shadow, color, opacity');
       el.dataset.tiltRest = rest;
     }
-    var merged = rest ? transition + ', ' + rest : transition;
+    // 复位时 transition 可能为 'none'：不能与其余段拼成非法复合声明，单独写回
+    var merged = transition === 'none' ? 'none' : (rest ? transition + ', ' + rest : transition);
     el.style.transform = transform;
     el.style.transition = merged;
   }
@@ -208,6 +284,17 @@
   // 滚动/离开窗口时复位，避免残留倾斜姿态（同时作废几何快照，下次进入重新量）
   window.addEventListener('scroll', clearTilt, { passive: true, capture: true });
   document.documentElement.addEventListener('mouseleave', clearTilt);
+
+  // F5-05：窗口尺寸变化时复用 clearTilt() 作废几何快照与待提交帧；
+  // 同一宿主下一次有效 mousemove 重新测量，禁止旧帧写回已失效目标。
+  window.addEventListener('resize', clearTilt);
+  // F5-05：字体加载完成后同宿主文字度量可能平移，复用 clearTilt() 作废快照；
+  // loadingdone 是浏览器真实通知，一次性字体集完成也会触发。
+  if (document.fonts && typeof document.fonts.addEventListener === 'function') {
+    document.fonts.addEventListener('loadingdone', clearTilt);
+  }
+  // 纯容器局部重排（非窗口尺寸变化）浏览器无稳定布局通知，不在本监听覆盖内；
+  // 下次换元素或 resize 时经元素测量分支重取几何。
 
   // F5-L13：系统「减少动态效果」运行中打开时立刻归零，不能等下一次 mousemove。
   // 倾斜写的是**行内** transform，main.css 的 RM 归零段没有 !important 压不住它，

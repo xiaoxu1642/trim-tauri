@@ -31,7 +31,12 @@ const g = gate(import.meta.url);
 
 const RUNTIME = join(ROOT, 'src-tauri', 'data', 'optimizer-runtime.json');
 const RETIRED = join(ROOT, 'src-tauri', 'data', 'retired-optimizations.json');
+// T1b-M05：用户可见面 = 五个标量文案字段 + steps/restore 内 label/cmd 等字符串。
+// 布尔/分类字段（risk / restoreAvailable / restoreInferred / dynamic / group / id）只登记，
+// 不套文案规则 —— 它们是展示分类或行为开关，不是给人读的正文。
 const USER_FIELDS = ['title', 'desc', 'effect', 'pros', 'cons'];
+const STEP_FIELDS = ['steps', 'restore'];
+const AUDIT_ONLY_FIELDS = ['id', 'group', 'risk', 'restoreAvailable', 'restoreInferred', 'dynamic'];
 
 // 轮次术语：中文「第N大点」与带评审日期的括注（半角/全角都算）
 const RE_ROUND = /第[一二三四五六七八九十]+大点|[（(]\s*\d{4}-\d{2}-\d{2}\s*[)）]/;
@@ -71,6 +76,39 @@ if (!Array.isArray(runtime) || runtime.length === 0) {
   g.finish();
 }
 
+// 递归收集用户可见文本：steps/restore 内的 label/cmd 字符串也算正文（它们出现在
+// 危险操作确认框和执行日志里）；布尔与分类字段只登记为审计面，不参与文案判据。
+const collectTexts = (item) => {
+  const out = [];
+  for (const f of USER_FIELDS) {
+    const t = textOf(item[f]);
+    if (t) out.push({ field: f, text: t });
+  }
+  for (const f of STEP_FIELDS) {
+    const arr = Array.isArray(item[f]) ? item[f] : [];
+    for (const [i, step] of arr.entries()) {
+      if (!step || typeof step !== 'object') continue;
+      for (const [key, value] of Object.entries(step)) {
+        if (typeof value !== 'string' || !value) continue;
+        out.push({ field: `${f}[${i}].${key}`, text: value });
+      }
+    }
+  }
+  return out;
+};
+
+/** 审计面覆盖对拍：实际字段名 ⊆ 登记集合（未知字段进列表 = 可能产生新的用户可见面）。 */
+const registeredFields = new Set([...USER_FIELDS, ...STEP_FIELDS, ...AUDIT_ONLY_FIELDS]);
+const unregisteredFields = new Set();
+for (const item of runtime) {
+  for (const k of Object.keys(item)) if (!registeredFields.has(k)) unregisteredFields.add(k);
+}
+if (unregisteredFields.size) {
+  g.fail(`活跃目录出现未登记字段（可能是新的用户可见面，须先判定是否入文案判据）：${[...unregisteredFields].join('、')}`);
+} else {
+  g.ok(`T1b-M05 字段登记对拍：${registeredFields.size} 个登记字段覆盖 ${runtime.length} 项实际字段（文案 ${USER_FIELDS.length} / 容器 ${STEP_FIELDS.length} / 审计 ${AUDIT_ONLY_FIELDS.length}）`);
+}
+
 // 合成对照：判据必须能把「合规文案」与「违规文案」分开，否则下面这些绿是空绿
 {
   const good = '关闭后台录制，减少后台录制带来的性能占用。全屏优化(FSO)相关键不在本项职责内。';
@@ -82,23 +120,28 @@ if (!Array.isArray(runtime) || runtime.length === 0) {
   } else {
     g.ok('正向对照通过：合规文案放行，指向退役项 / 夹带轮次术语必被拦');
   }
+  // T1b-M05：steps 命令文本中的退役 id / 轮次术语必须同样入判据面。
+  const stepBad = [{ steps: [{ label: '禁用', cmd: 'reg add tf_fso 第六大点-A' }] }];
+  const stepCaught = collectTexts(stepBad[0]).some(({ text }) => violations(text, ids, titles).length > 0);
+  if (!stepCaught) g.fail('T1b-M05 正向对照失败：steps 命令文本中的退役 id / 轮次术语未被扫到');
+  else g.ok('T1b-M05 正向对照通过：steps 命令文本里的退役 id / 轮次术语判红');
 }
 
 let bad = 0;
+let scannedTexts = 0;
 for (const item of runtime) {
-  for (const f of USER_FIELDS) {
-    const text = textOf(item[f]);
-    if (!text) continue;
+  for (const { field, text } of collectTexts(item)) {
+    scannedTexts++;
     const vs = violations(text, ids, titles);
     if (vs.length > 0) {
-      g.fail(`活跃目录「${item.id}」的 ${f} 字段命中用户禁语：${vs.join('、')}`);
+      g.fail(`活跃目录「${item.id}」的 ${field} 命中用户禁语：${vs.join('、')}`);
       bad++;
     }
   }
 }
 
 if (bad === 0) {
-  g.ok(`活跃优化目录的用户可见文案干净（逐项扫过 ${runtime.length} 个条目的用户可见字段）`);
+  g.ok(`活跃优化目录的用户可见文案干净（${runtime.length} 项 / ${scannedTexts} 处文本：标量字段 + steps/restore 命令文本）`);
 }
 
 g.finish('check-user-copy-policy: 全部通过');

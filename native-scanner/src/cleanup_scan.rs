@@ -2349,6 +2349,8 @@ fn checklocked_body(input: &str, cancel: Option<&AtomicBool>) -> i32 {
 /// `test_rule_detect` 就被 continue ⇒ 候选再真实也永不生效（本机实测候选目录确有内容，
 /// 条目却在列表里整条隐身）。存在性判据与主循环同源：`resolve_rule_path` / `path_exists` /
 /// `expand_glob_dirs`，§4.10 的盘符相对形态同样按不存在处理，不在这里另立第二套口径。
+/// N1a-01：通配候选的隐藏目录口径与主扫描 `globCandidatesPs` 同参数（GCI 无 -Force），
+/// 探测量与可清理量两阶段一致。
 fn detect_by_candidates(rule: &Json) -> Option<bool> {
     let rid = rule.get("id").and_then(|v| v.as_str()).unwrap_or("?");
     let mut saw_candidate = false;
@@ -2381,7 +2383,10 @@ fn detect_by_candidates(rule: &Json) -> Option<bool> {
             }
             if cp.contains('*') || cp.contains('?') {
                 // N1a-L02：`?`-only 候选旧守卫不认，落到 path_exists 字面量判定上恒假。
-                if !expand_glob_dirs(&cp, true).is_empty() {
+                // N1a-01：通配候选按主扫描 globCandidatesPs 的同一口径展开（GCI 无 -Force，
+                // 隐藏目录不参与）。旧写法 force=true 会把仅隐藏候选判成「探测有、主扫空」：
+                // 条目恒显示、清理目标恒空，清理完复扫同配置又复发。
+                if !expand_glob_dirs(&cp, false).is_empty() {
                     return Some(true);
                 }
             } else if path_exists(&cp) {
@@ -4756,6 +4761,64 @@ mod tests {
 
         let _ = fs::remove_dir_all(&root);
     }
+
+    /// N1a-01：纯候选条目的隐藏目录口径两阶段必须一致——detect 档与主扫描
+    /// `globCandidatesPs`（GCI 无 -Force）同参数。旧写法 detect 用 force=true，
+    /// 只在隐藏候选上命中 ⇒ 条目恒显示、清理目标恒空，清理后复扫同配置又复发。
+    /// 判红自证：把 `detect_by_candidates` 里的 `false` 改回 `true` ⇒ ① / ③ 断言红。
+    #[cfg(windows)]
+    #[test]
+    fn 隐藏候选两阶段同口径且复扫不复发() {
+        let _sb = sandbox(&format!("n1a-01-{}", std::process::id()));
+        let root = _sb.path().join("cand");
+        fs::create_dir_all(root.join("sub_hidden")).unwrap();
+        let st = std::process::Command::new("attrib")
+            .arg("+h")
+            .arg(root.join("sub_hidden"))
+            .status()
+            .expect("attrib 可用");
+        assert!(st.success(), "隐藏属性注入失败（需要 System32 的 attrib）");
+
+        let here = root.to_str().unwrap();
+        // 规则表达式是受限语法单引号字面量；反斜杠在字面量内原样，JSON 侧由 jstr 转义。
+        let pat = jstr(&format!("'{}'", format!(r"{}\sub_*", here)));
+        let rule_json = format!(r#"{{"id":"n1a01","pathPs":"''","globCandidatesPs":[{pat}]}}"#);
+        let rule = parse_json(&rule_json).unwrap();
+
+        // ① detect 档：只有隐藏候选 ⇒ 不命中（旧 force=true 会把整条规则误判为已安装）
+        assert_eq!(
+            detect_by_candidates(&rule),
+            Some(false),
+            "仅隐藏候选不得判「探测有」，否则条目恒显示而清理目标恒空"
+        );
+
+        // ③ 复扫同配置不得复发：同一磁盘状态下两轮 body 扫描输出一致，均无条目。
+        let rules = format!(r#"{{"groups":[{{"items":[{rule_json}]}}]}}"#);
+        for round in 1..=2 {
+            let (code, out, err) = run_json(
+                &[r#"["n1a01"]"#.to_string(), "{}".to_string(), String::new()],
+                &rules,
+                None,
+                None,
+            );
+            assert_eq!(code, 0, "第 {round} 轮扫描必须正常退出: {err}");
+            assert!(!out.contains("@@ITEM@@"), "第 {round} 轮：仅隐藏候选不得产出条目: {out}");
+        }
+
+        // ② 正向对照：同名非隐藏候选仍必须命中（探测与主扫同时成立）
+        fs::create_dir_all(root.join("sub_real")).unwrap();
+        assert_eq!(detect_by_candidates(&rule), Some(true), "非隐藏候选必须命中");
+        let (code, out, err) = run_json(
+            &[r#"["n1a01"]"#.to_string(), "{}".to_string(), String::new()],
+            &rules,
+            None,
+            None,
+        );
+        assert_eq!(code, 0, "{err}");
+        assert!(out.contains("@@ITEM@@"), "非隐藏候选必须产出条目: {out}");
+        assert!(out.contains("\"pathSource\":\"auto\""), "条目必须走候选自动定位: {out}");
+    }
+
     #[test]
     fn walk_fk_dll_深度超限不再下钻() {
         let _sb = sandbox(&format!("depth-fk-{}", std::process::id()));

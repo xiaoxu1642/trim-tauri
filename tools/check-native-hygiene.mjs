@@ -167,7 +167,32 @@ function regReaderViolations(clean, original = clean) {
 //      ——B 组**按 `commands/cleanup/` 前缀限定**，别卷进 finder 的表；这条限定是
 //      刻意写死的有意排除，不是正则 bug，勿放宽。
 
-/** N9-A：residue_snapshot_put 第二实参必须是字符串字面量（跑原文，见段注释） */
+/** 从 `(` 起取平衡实参表并按顶层逗号切分；字符串/字符字面量内的逗号不切。 */
+function callArguments(raw, openIdx) {
+  const balancedArgs = balanced(raw, openIdx);
+  if (!balancedArgs) return null;
+  const [inner] = balancedArgs;
+  const args = [];
+  let start = 0;
+  let q = null;
+  let depth = 0;
+  for (let i = 0; i < inner.length; i++) {
+    const c = inner[i];
+    if (q) {
+      if (c === '\\') { i++; continue; }
+      if (c === q) q = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') { q = c; continue; }
+    if (c === '(' || c === '[' || c === '{') { depth++; continue; }
+    if (c === ')' || c === ']' || c === '}') { depth--; continue; }
+    if (c === ',' && depth === 0) { args.push(inner.slice(start, i)); start = i + 1; }
+  }
+  args.push(inner.slice(start));
+  return args;
+}
+
+/** N9-A：residue_snapshot_put 第二实参必须是完整单字符串字面量（跑原文，见段注释） */
 function n9OriginLiteralIssues(raw) {
   const out = [];
   for (const m of raw.matchAll(/residue_snapshot_put\s*\(/g)) {
@@ -175,12 +200,12 @@ function n9OriginLiteralIssues(raw) {
     if (raw.slice(lineStart, m.index).includes('//')) continue; // 行注释里的提及不算数
     const pre = raw.slice(Math.max(0, m.index - 24), m.index);
     if (/fn\s+$/.test(pre)) continue; // 函数定义不是调用点
-    // 锚定到**本次调用的实参表**（^ 起于调用自己的 `(`）——不锚定的话窗口会滑到后续
-    // 代码里别的 `(…, "…")`，把变量实参放行（本门禁首跑自犯：改走变量仍判绿）。
-    const open = m.index + m[0].length - 1; // 本次调用的 `(`
-    const after = raw.slice(open + 1, open + 160);
-    if (!/^\s*[^,]{1,120},\s*"(?!")/.test(after)) {
-      out.push(`residue_snapshot_put 第二实参不是字符串字面量（origin 须为编译期字面量，否则分桶替换退化成累加）@字节 ${m.index}`);
+    const open = m.index + m[0].length - 1;
+    const args = callArguments(raw, open);
+    const origin = args?.[1]?.trim();
+    // 变量、拼接、空字面量、带转义之外的多段拼接都不是编译期单字面量。
+    if (!origin || !/^"(?:[^"\\]|\\.)*"$/.test(origin) || origin === '""') {
+      out.push(`residue_snapshot_put 第二实参不是完整单字符串字面量（origin 须为编译期字面量，否则分桶替换退化成累加）@字节 ${m.index}`);
     }
   }
   return out;
@@ -293,8 +318,11 @@ console.log('=== 原生层卫生门禁（N1 裸 output / N2 定长解码 / N3 �
   );
   check(
     n9OriginLiteralIssues('residue_snapshot_put(&label, "app", findings);').length === 0
-      && n9OriginLiteralIssues('residue_snapshot_put(&label, "", findings);').length === 1,
-    '对照N9b：字面量放行、空字面量判红（空 origin 等于无分桶）',
+      && n9OriginLiteralIssues('residue_snapshot_put(&label, "", findings);').length === 1
+      && n9OriginLiteralIssues('residue_snapshot_put(&label, "ap" + "p", findings);').length === 1
+      && n9OriginLiteralIssues('residue_snapshot_put(&label, format!("{}", origin), findings);').length === 1
+      && n9OriginLiteralIssues('residue_snapshot_put(&label, "a,b", findings);').length === 0,
+    '对照N9b：完整单字面量放行、空字面量/拼接/宏/逗号字面量变形按规则判红',
   );
   check(
     n9AnchorIssue('a a b', 'a') !== null && n9AnchorIssue('a b', 'a') === null && n9AnchorIssue('x', 'a') !== null,

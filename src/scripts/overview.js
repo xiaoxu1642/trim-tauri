@@ -12,6 +12,10 @@
     busy: false,            // 在途闸门（见 tick 的性能 v3 ④ 注释）
     hardwareLoaded: false,
     hardwareBusy: false,    // 硬件采集在途闸门（见 loadHardware 的 F4b-K03 注释）
+    // F4b-03：用户在首轮采集未完成时点的强制刷新意图。旧实现 hardwareBusy 为真时
+    // 直接 return —— 强制刷新被静默吞掉；现记一次（只补一趟，不形成循环），
+    // 在途的首轮完成后补跑强刷。
+    hardwareForcePending: false,
     lastErrAt: 0
   };
 
@@ -139,7 +143,11 @@
   // hardwareBusy 在途位：进入即置、finally 复位（在途期间的重复调用直接丢弃）。
   async function loadHardware(force) {
     if (state.hardwareLoaded && !force) return;
-    if (state.hardwareBusy) return;
+    if (state.hardwareBusy) {
+      // F4b-03：在途期间收到强制刷新意图 → 只记一次，不当场吞掉；本轮结束后补一趟强刷。
+      if (force) state.hardwareForcePending = true;
+      return;
+    }
     const el = $('ovHardwareRows');
     if (!el) return;
     state.hardwareBusy = true;
@@ -178,6 +186,12 @@
       el.innerHTML = `<div class="empty-state"><p>硬件信息加载失败：${escapeHtml(e.message)}</p></div>`;
     } finally {
       state.hardwareBusy = false;
+      // F4b-03：补跑一次被记下的强制刷新（只一趟，不循环）；此刻硬件已 loaded，
+      // force=true 会走 {refresh:true} 拿真实最新值。
+      if (state.hardwareForcePending) {
+        state.hardwareForcePending = false;
+        loadHardware(true);
+      }
     }
   }
 
@@ -244,7 +258,10 @@
   }
 
   async function refresh() {
-    await loadHardware(true);
+    // F4b-03：refresh 等自己发起的那次强刷完成。在途时记一次意图，本轮补跑后
+    // 这里拿到的是最新强刷结果；离页 stop() 清硬件状态，旧响应不再覆盖新进页状态。
+    const first = loadHardware(true);
+    await Promise.resolve(first);
     await tick();
   }
 

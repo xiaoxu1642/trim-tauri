@@ -1,0 +1,553 @@
+{
+  "_说明": "门禁实测读取面基线（按 12 模块）。由 `node tools/check-gate-roster.mjs --emit-reads` 生成：每条门禁在隔离进程里真跑一遍，记录它 stat/read 过的仓内文件，再按 review-units 的认领结果折算成模块集合。srcHash 是生成时的门禁源码指纹：门禁源码一改，对应条目即失效，必须重跑 --emit-reads（防止「映射写死、门禁改了读取面却没人知道」）。",
+  "modules": [
+    "M-01",
+    "M-02",
+    "M-03",
+    "M-04",
+    "M-05",
+    "M-06",
+    "M-07",
+    "M-08",
+    "M-09",
+    "M-10",
+    "M-11",
+    "M-12"
+  ],
+  "srcHash": {
+    "check-channel-map": "3e9f2f069762f114",
+    "check-guard-tiers": "5362f7a987036e67",
+    "check-layering": "2eafd617abcf47b6",
+    "check-delete-exits": "373ddfde4760c4bc",
+    "check-delete-callsites": "fd8c5fb7da03595d",
+    "check-fail-closed": "23812150076bbd2f",
+    "check-system-bin": "9e16802b15736bff",
+    "check-residue-rule-contract": "b56b493859a6c912",
+    "check-cleanup-rule-contract": "55730099eeb938e0",
+    "check-scan-rule-diff": "b6644f5c78cf3d64",
+    "check-scanner-contract": "592d2bd532a94ed8",
+    "check-ps-callsites": "4da2e41300de8063",
+    "check-ps-extraction": "842c51ea10d3b307",
+    "check-html-contract": "da877b2f4f947020",
+    "check-csp-consistency": "28a811b4ade815c8",
+    "check-a11y": "701c2569266cd987",
+    "check-native-hygiene": "ec651b25f8deca7a",
+    "check-handle-lifecycle": "02b1b39a04ac7489",
+    "check-comment-coords": "6fff15c052161c3a",
+    "check-css-tokens": "55377493f2a530b0",
+    "check-css-hygiene": "30c86d5d7f2a8c1e",
+    "check-assets-used": "f37dafbca210ec6d",
+    "check-asset-size": "a3904ba3bcd55a1c",
+    "check-artifact-size": "ddcdb671a4dc8c97",
+    "check-first-paint": "a8fb9478040707c9",
+    "check-contrast": "c49e2e40c543ea0d",
+    "check-subwindow-css": "4629e05fd3d05b6e",
+    "check-idle-scripts": "c9ea50dec0f9d6ea",
+    "check-escape-delegation": "fd9829e973cd4c58",
+    "check-appearance-prefs": "76b2bd7c5919e9c2",
+    "check-subwindow-init": "a4959febadd502e0",
+    "check-confirm-danger": "c951e838acd5f016",
+    "check-silent-catch": "6450412966f4fbb8",
+    "check-material-parity": "9f486edd434c6795",
+    "check-treemap-layout": "37630f30b2b71f3b",
+    "check-item-intro": "fe381f0e5ba2fe90",
+    "check-desktop-entry": "8eec3b36ed2d2215",
+    "check-data-parity": "e2997063c1f90497",
+    "check-rule-schema-sync": "56857836ba91312d",
+    "check-optimizer-dynamic": "2940a9b914669384",
+    "check-optimizer-security": "d790a44e21ecaf4d",
+    "check-optimizer-subitem-contract": "577f68cac9f20e15",
+    "check-optimizer-groups-sidecar": "2e4396bd59c601d9",
+    "check-optimizer-schema-sync": "4878f3eced74efb2",
+    "check-bcd-row-ids": "2d3d8d209426fdd1",
+    "check-optimizer-write-contract": "1343d0c10ca02a1e",
+    "check-power-write-surface": "84eb2248005ac16e",
+    "check-cleanup-postactions": "b21c6c0bde8730b4",
+    "check-cleanup-aggregates": "e3aab132471bba68",
+    "check-desc-vs-writes": "f8e29ec92efa21c5",
+    "check-elapsed-facts": "f304136bf6794c55",
+    "check-version-sync": "52c5b0be6f4e081b",
+    "check-updater-pubkey": "fd4341f59ac2d84c",
+    "check-release-artifacts": "0d61626334af6747",
+    "check-readme-claims": "a964e02ef529968a",
+    "check-readme-negative-claims": "bb7217f8a25fe9ab",
+    "check-doc-refs": "25e18b5e4288ac50",
+    "check-tools-doc-paths": "1693222d2faa9503",
+    "check-comment-rot": "96fd9b50e1199854",
+    "check-positive-controls": "d5c80c1fcd696956",
+    "check-review-units": "07339def1939e93d",
+    "check-tests-helper-parity": "fb2af723d16b11f0",
+    "check-data-signatures": "4d4dd6d89c196d58",
+    "check-fixture-freshness": "d3c38af257fccfbd",
+    "check-gate-roster": "9f22cf7a23487a79",
+    "check-delete-root-guard": "19758d7851376a0e",
+    "check-ignored-isolation": "7c78ef04920774af",
+    "check-async-exits": "871b27d4d9657cde",
+    "check-degraded-consumption": "3df6645fd2b8b148",
+    "check-test-sandbox": "7111cb54a357bb89",
+    "check-finder-scan-notes": "d353cb678acc30e3",
+    "check-registry-delete-guard": "54ea1923bdedbbd4",
+    "check-receipt-tri-state": "e3fd1c9132f0568a",
+    "check-user-copy-policy": "2d46ab57018cc892"
+  },
+  "reads": {
+    "check-channel-map": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-10",
+      "M-12"
+    ],
+    "check-guard-tiers": [
+      "M-01",
+      "M-03",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-10",
+      "M-12"
+    ],
+    "check-layering": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08"
+    ],
+    "check-delete-exits": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-12"
+    ],
+    "check-delete-callsites": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-11",
+      "M-12"
+    ],
+    "check-fail-closed": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-12"
+    ],
+    "check-system-bin": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-12"
+    ],
+    "check-residue-rule-contract": [
+      "M-03",
+      "M-06",
+      "M-11",
+      "M-12"
+    ],
+    "check-cleanup-rule-contract": [
+      "M-02",
+      "M-04",
+      "M-08",
+      "M-09",
+      "M-11",
+      "M-12"
+    ],
+    "check-scan-rule-diff": [
+      "M-04",
+      "M-09"
+    ],
+    "check-scanner-contract": [
+      "M-12"
+    ],
+    "check-ps-callsites": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-12"
+    ],
+    "check-ps-extraction": [
+      "M-11"
+    ],
+    "check-html-contract": [
+      "M-01",
+      "M-02"
+    ],
+    "check-csp-consistency": [
+      "M-01",
+      "M-12"
+    ],
+    "check-a11y": [
+      "M-01",
+      "M-02"
+    ],
+    "check-native-hygiene": [
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-12"
+    ],
+    "check-handle-lifecycle": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-12"
+    ],
+    "check-comment-coords": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-10",
+      "M-11",
+      "M-12"
+    ],
+    "check-css-tokens": [
+      "M-01",
+      "M-02"
+    ],
+    "check-css-hygiene": [
+      "M-01",
+      "M-02"
+    ],
+    "check-assets-used": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-12"
+    ],
+    "check-asset-size": [
+      "M-01",
+      "M-02"
+    ],
+    "check-artifact-size": [
+      "M-11"
+    ],
+    "check-first-paint": [
+      "M-01",
+      "M-02"
+    ],
+    "check-contrast": [
+      "M-01",
+      "M-02"
+    ],
+    "check-subwindow-css": [
+      "M-01",
+      "M-02"
+    ],
+    "check-idle-scripts": [
+      "M-01",
+      "M-02"
+    ],
+    "check-escape-delegation": [
+      "M-01",
+      "M-02"
+    ],
+    "check-appearance-prefs": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-05",
+      "M-12"
+    ],
+    "check-subwindow-init": [
+      "M-01",
+      "M-02",
+      "M-12"
+    ],
+    "check-confirm-danger": [
+      "M-01",
+      "M-02"
+    ],
+    "check-silent-catch": [
+      "M-02"
+    ],
+    "check-material-parity": [
+      "M-01",
+      "M-03",
+      "M-05"
+    ],
+    "check-treemap-layout": [
+      "M-01",
+      "M-02"
+    ],
+    "check-item-intro": [
+      "M-01",
+      "M-02",
+      "M-05",
+      "M-06",
+      "M-12"
+    ],
+    "check-desktop-entry": [],
+    "check-data-parity": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-10",
+      "M-11",
+      "M-12"
+    ],
+    "check-rule-schema-sync": [
+      "M-03",
+      "M-06",
+      "M-08",
+      "M-09",
+      "M-11"
+    ],
+    "check-optimizer-dynamic": [
+      "M-02",
+      "M-07",
+      "M-12"
+    ],
+    "check-optimizer-security": [
+      "M-12"
+    ],
+    "check-optimizer-subitem-contract": [
+      "M-11",
+      "M-12"
+    ],
+    "check-optimizer-groups-sidecar": [
+      "M-02",
+      "M-11",
+      "M-12"
+    ],
+    "check-optimizer-schema-sync": [
+      "M-02",
+      "M-07",
+      "M-11",
+      "M-12"
+    ],
+    "check-bcd-row-ids": [
+      "M-02",
+      "M-07",
+      "M-12"
+    ],
+    "check-optimizer-write-contract": [
+      "M-07",
+      "M-12"
+    ],
+    "check-power-write-surface": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-12"
+    ],
+    "check-cleanup-postactions": [
+      "M-12"
+    ],
+    "check-cleanup-aggregates": [
+      "M-02"
+    ],
+    "check-desc-vs-writes": [],
+    "check-elapsed-facts": [
+      "M-05",
+      "M-09"
+    ],
+    "check-version-sync": [
+      "M-03",
+      "M-05",
+      "M-12"
+    ],
+    "check-updater-pubkey": [
+      "M-12"
+    ],
+    "check-release-artifacts": [
+      "M-12"
+    ],
+    "check-readme-claims": [
+      "M-02",
+      "M-04",
+      "M-12"
+    ],
+    "check-readme-negative-claims": [
+      "M-12"
+    ],
+    "check-doc-refs": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-10",
+      "M-11",
+      "M-12"
+    ],
+    "check-tools-doc-paths": [
+      "M-10",
+      "M-11"
+    ],
+    "check-comment-rot": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-10",
+      "M-11",
+      "M-12"
+    ],
+    "check-positive-controls": [
+      "M-10",
+      "M-11"
+    ],
+    "check-review-units": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-10",
+      "M-11",
+      "M-12"
+    ],
+    "check-tests-helper-parity": [
+      "M-03",
+      "M-12"
+    ],
+    "check-data-signatures": [
+      "M-03",
+      "M-11",
+      "M-12"
+    ],
+    "check-fixture-freshness": [
+      "M-11",
+      "M-12"
+    ],
+    "check-gate-roster": [
+      "M-01",
+      "M-10",
+      "M-11"
+    ],
+    "check-delete-root-guard": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-12"
+    ],
+    "check-ignored-isolation": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-12"
+    ],
+    "check-async-exits": [
+      "M-01",
+      "M-02"
+    ],
+    "check-degraded-consumption": [
+      "M-01",
+      "M-02",
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08"
+    ],
+    "check-test-sandbox": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-09",
+      "M-12"
+    ],
+    "check-finder-scan-notes": [
+      "M-02"
+    ],
+    "check-registry-delete-guard": [
+      "M-03",
+      "M-04",
+      "M-05",
+      "M-06",
+      "M-07",
+      "M-08",
+      "M-12"
+    ],
+    "check-receipt-tri-state": [
+      "M-01",
+      "M-02"
+    ],
+    "check-user-copy-policy": [
+      "M-12"
+    ]
+  },
+  "bodyHash": "9982f879ee706422"
+}

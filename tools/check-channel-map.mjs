@@ -29,7 +29,7 @@ import { join, relative } from 'node:path';
 
 import { ORIGIN, REPO_ROOT } from './ps-origin.mjs';
 import { walkRs, walkFiles } from './lib/fs-walk.mjs';
-import { blankNonCode } from './lib/src-scan.mjs';
+import { blankNonCode, splitFunctions } from './lib/src-scan.mjs';
 import { checkZones } from './gen-command-manifest.mjs';
 
 const STRICT = !process.argv.includes('--allow-pending');
@@ -695,17 +695,19 @@ const d5MissingWhy = [...D5_READONLY_WITHOUT_SUB_CONSUMER].filter((c) => d5Why(c
   const allCmdSrc = walkRs(CMD_DIR).map((p) => readFileSync(p, 'utf8')).join('\n');
   const tierOf = () => {
     const out = { MAIN: new Set(), READONLY: new Set() };
-    // 必须按 `#[tauri::command]` **切段**（段尾 =下一个 `#[tauri::command]`），
-    // 不能只取到 `pub fn` 为止 —— guard 调用在函数体内，取到签名就截断了。
-    // 这与 check-guard-tiers.mjs 的枚举口径一致（单向依赖它反而会引入「那边改了这边跟着红」）。
-    const marks = [...allCmdSrc.matchAll(/#\[tauri::command\]/g)].map((m) => m.index);
-    marks.push(allCmdSrc.length);
-    for (let i = 0; i < marks.length - 1; i++) {
-      const seg = allCmdSrc.slice(marks[i], marks[i + 1]);
-      const nm = seg.match(/pub\s+(?:async\s+)?fn\s+(\w+)/);
-      if (!nm) continue;
-      if (/guard::guard\(\s*&window,\s*guard::MAIN\s*\)/.test(seg)) out.MAIN.add(nm[1]);
-      else if (/guard::guard_readonly\(/.test(seg)) out.READONLY.add(nm[1]);
+    // 档位必须取自命令的精确函数体。旧版用「下一个 #[tauri::command]」切段，
+    // 命令后紧跟的 helper 带 guard 时会被算到命令头上（T1i-01）。
+    const blanked = blankNonCode(allCmdSrc, 'rs');
+    const funcs = splitFunctions(blanked, 'rs').filter((fn) => {
+      const before = blanked.slice(0, fn.start);
+      const mark = before.lastIndexOf('#[tauri::command]');
+      if (mark < 0) return false;
+      return !/[\s\S]#\[tauri::command\]/.test(blanked.slice(mark + 1, fn.start));
+    });
+    for (const fn of funcs) {
+      const body = blanked.slice(fn.bodyStart, fn.end - 1);
+      if (/guard::guard\(\s*&window,\s*guard::MAIN\s*\)/.test(body)) out.MAIN.add(fn.name);
+      if (/guard::guard_readonly\(/.test(body)) out.READONLY.add(fn.name);
     }
     return out;
   };

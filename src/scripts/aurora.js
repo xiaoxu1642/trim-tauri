@@ -171,15 +171,8 @@
       }
     }
     driftTimer = setInterval(tick, DRIFT_TICK_MS);
-    // RM 被关掉后要能自己恢复：matchMedia 的 change 是实时事件，不必轮询。
-    // 只在这一处监听，且只在「当前确实处于 RM」时才重启，避免和 stopDrift 互相打架。
-    var mq = window.ds && window.ds.reducedMotionQuery && window.ds.reducedMotionQuery();
-    if (mq && mq.addEventListener) {
-      mq.addEventListener('change', function () {
-        if (reduced() || driftTimer) return;
-        startDrift(field);
-      });
-    }
+    // F4c-02：媒体监听已移到 init（整个生命周期只注册一次）——这里再注册会和
+    // init 那份互相打架（两份 change 都触发 startDrift/stopDrift）。
   }
 
   function stopDrift(blobs) {
@@ -217,6 +210,27 @@
   }
 
   function init() {
+    // F4c-02：监听注册提到 init 首行、整个生命周期只注册一次。旧实现把监听放在
+    // startDrift 里，而 RM 启动时 init 首行早退、mountField 从未执行 —— 关闭 RM 后
+    // change 事件虽触发 startDrift，字段却没挂、装饰层从未出现（对照 nebula 的双向切换）。
+    // 现口径：进 RM 停漂移清位移；退 RM 时若 aurora-ready 还没挂（init 早退过）先补挂
+    // 装饰层再 markReady，已挂的只重启漂移 —— 不重驱动首屏入场动画。
+    var mq = window.ds && window.ds.reducedMotionQuery && window.ds.reducedMotionQuery();
+    if (mq && mq.addEventListener) {
+      mq.addEventListener('change', function () {
+        var field = document.querySelector('.' + FIELD_CLASS);
+        if (reduced()) {
+          if (field) stopDrift(field.querySelectorAll('.aurora-blob'));
+          return;
+        }
+        if (!document.body.classList.contains(READY_CLASS)) {
+          mountField();
+          markReady();
+        } else if (field) {
+          startDrift(field);
+        }
+      });
+    }
     if (reduced()) return;
     mountField();
 

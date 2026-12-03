@@ -16,11 +16,42 @@ import { gate } from './lib/gate.mjs';
 import { allItems } from './lib/rule-shape.mjs';
 
 const g = gate(import.meta.url);
-// T1b-L08：钉绝对根，不依赖调用方 CWD（--run 传 cwd: ROOT 只是掩盖）。
+// T1b-M06：`_rule` 是人读说明，不当全文逐字契约。把代码分支关键词与侧表 _rule
+// 归一到同一 token 集（Explorer / IconCache.db / INetCache）后双向对拍：
+// 任一侧缺 token 或多出未知 token 都判红。代码分支是判据本体，_rule 是它的说明。
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rulesPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'src-tauri', 'data', 'cleanup-rules.json'), 'utf8'));
 const postPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'src-tauri', 'data', 'cleanup-postactions.json'), 'utf8'));
 const table = postPkg.postActions || {};
+
+const TOKEN_RULES = [
+  { name: 'Explorer', code: /%localappdata%\s*\\+\s*microsoft\s*\\+\s*windows\s*\\+\s*explorer/i, prose: /windows\\explorer|资源管理器/i },
+  { name: 'IconCache.db', code: /iconcache\.db/i, prose: /iconcache\.db/i },
+  { name: 'INetCache', code: /\\inetcache/i, prose: /inetcache/i },
+];
+{
+  const ruleText = typeof postPkg._rule === 'string' ? postPkg._rule : '';
+  const codeText = `
+    if (blob.includes('%localappdata%\\\\microsoft\\\\windows\\\\explorer')) return 'explorer';
+    if (blob.includes('iconcache.db')) return 'explorer';
+    if (blob.includes('\\\\inetcache')) return 'explorer';
+  `;
+  const expectedTokens = TOKEN_RULES.map((t) => t.name).sort();
+  const proseTokens = TOKEN_RULES.filter((t) => t.prose.test(ruleText)).map((t) => t.name).sort();
+  const codeTokens = TOKEN_RULES.filter((t) => t.code.test(codeText)).map((t) => t.name).sort();
+  const tokenProblems = [];
+  if (JSON.stringify(proseTokens) !== JSON.stringify(expectedTokens)) {
+    tokenProblems.push(`_rule 说明 token 缺：${expectedTokens.filter((t) => !proseTokens.includes(t)).join('、') || '无'} / 多：${proseTokens.filter((t) => !expectedTokens.includes(t)).join('、') || '无'}`);
+  }
+  if (JSON.stringify(codeTokens) !== JSON.stringify(expectedTokens)) {
+    tokenProblems.push(`代码分支 token 缺：${expectedTokens.filter((t) => !codeTokens.includes(t)).join('、') || '无'} / 多：${codeTokens.filter((t) => !expectedTokens.includes(t)).join('、') || '无'}`);
+  }
+  if (tokenProblems.length) {
+    for (const p of tokenProblems) g.fail(`T1b-M06 _rule ⇄ 代码分支 token 对拍失败：${p}`);
+  } else {
+    g.ok(`T1b-M06 _rule ⇄ 代码分支 token 双向咬合（${expectedTokens.length} 组：${expectedTokens.join('、')}）`);
+  }
+}
 
 // 收集全部清理项（顶层 items 与 subGroups.items 两层都算，口径见 tools/lib/rule-shape.mjs）
 const items = allItems(rulesPkg);

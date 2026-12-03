@@ -1,0 +1,3056 @@
+{
+  "_说明": [
+    "清理规则库契约夹具（V2 P0-C1，2026-09-30）。两个消费者读同一份文件、各自独立实现判定：",
+    "  · Node 侧 tools/check-cleanup-rule-contract.mjs 调 tools/cleanup-contract.mjs::validateCleanupPackage，",
+    "    并按 mustTrigger 断言「到底是哪条判的红」；",
+    "  · Rust 侧 commands/cleanup/rules.rs::清理语义校验与夹具一致 断言 ok/拒绝方向一致。",
+    "任何一侧放宽判定，另一侧立刻判红；不跨语言调用（方案 §4.3 第三步 / 残留库同姿势）。",
+    "父子路径重叠（原 A8 的人工复核清单口径）已由 check-cleanup-rule-contract 升格为判红棘轮管辖（见该文件的 A16 五处判定），不在本夹具的 assertionIds 里。",
+    "G-1（2026-10-07）ageAxis 四类样本由本夹具钉住：缺省轴（只声明 minAge* 不写轴，合法）、",
+    "合法单轴（ageAxis=ctime，合法）、脱离 minAge*（非法）、非法枚举与双轴数组（非法）；",
+    "两侧运行期口径（缺省按 mtime、单轴判定、fail-closed）由 native-scanner 的共享函数钉，不在这里。"
+  ],
+  "assertionIds": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6",
+    "A7",
+    "A9",
+    "A10",
+    "A11",
+    "A12",
+    "A13",
+    "A14",
+    "A15"
+  ],
+  "packages": [
+    {
+      "label": "合法最小包（含子组形态）",
+      "ok": true,
+      "mustTrigger": [],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              },
+              {
+                "id": "selftest-high-ifdeleted",
+                "name": "高危带后果",
+                "risk": "high",
+                "evidence": "只作用于测试目录",
+                "recommended": false,
+                "domain": "system",
+                "group": "g1",
+                "nature": "action",
+                "regenerable": false,
+                "ifDeleted": "删除后测试目标不可恢复（自检正向样本：high 必须带 ifDeleted）",
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest\\high",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A1 未登记 token",
+      "ok": false,
+      "mustTrigger": [
+        "A1"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a1",
+                "name": "未登记变量",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%ZZ_NOT_A_REAL_TOKEN%\\x",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 path 含 / 分隔符",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-slash",
+                "name": "斜杠",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%/TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 path 含 ? 通配",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-question",
+                "name": "问号通配",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\Trim?Test",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 fileKeys.path 是设备路径 \\\\.\\ 前缀（审计 §3.1）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-device-dot",
+                "name": "A2 fileKeys.path 是设备路径 \\\\.\\ 前缀（审计 §3.1）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "\\\\.\\C:\\Windows\\Temp",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 fileKeys.path 是设备路径 \\??\\ 前缀（审计 §3.1）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-device-nt",
+                "name": "A2 fileKeys.path 是设备路径 \\??\\ 前缀（审计 §3.1）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "\\??\\C:\\Windows\\Temp",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 fileKeys.path 是 \\\\?\\ 长路径前缀（审计 §3.1：理由不得被报成「含 ? 通配」）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-verb-prefix",
+                "name": "A2 fileKeys.path 是 \\\\?\\ 长路径前缀（审计 §3.1：理由不得被报成「含 ? 通配」）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "\\\\?\\C:\\Users\\tester\\AppData\\Local\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 detect[].path 是设备路径 \\\\.\\ 前缀（审计 §4.11）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-detect-dot",
+                "name": "A2 detect[].path 是设备路径 \\\\.\\ 前缀（审计 §4.11）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "detect": [
+                  {
+                    "path": "\\\\.\\C:\\Windows\\Temp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 detect[].path 是设备路径 \\??\\ 前缀（审计 §4.11）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-detect-nt",
+                "name": "A2 detect[].path 是设备路径 \\??\\ 前缀（审计 §4.11）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "detect": [
+                  {
+                    "path": "\\??\\C:\\Windows\\Temp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 excludePaths 含设备路径 \\\\.\\ 前缀（审计 §4.11）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-excl-dot",
+                "name": "A2 excludePaths 含设备路径 \\\\.\\ 前缀（审计 §4.11）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "excludePaths": [
+                  "\\\\.\\C:\\Windows\\Temp"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 excludePaths 含 \\\\?\\ 长路径前缀（审计 §4.11）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-excl-verb",
+                "name": "A2 excludePaths 含 \\\\?\\ 长路径前缀（审计 §4.11）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "excludePaths": [
+                  "\\\\?\\C:\\Users\\x"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 detect type=reg 的 path 非 hive 开头（审计 §4.11）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-detect-reg-bad",
+                "name": "A2 detect type=reg 的 path 非 hive 开头（审计 §4.11）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "detect": [
+                  {
+                    "type": "reg",
+                    "path": "C:\\Windows\\Temp"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 pattern 多星超出执行侧单星能力",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-pattern",
+                "name": "多星",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "**",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A2 excludePaths 的 :: 具名值排除混用删树 regKeys（F-2）",
+      "ok": false,
+      "mustTrigger": [
+        "A2"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a2-exclude",
+                "name": "具名值排除",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "regKeys": [
+                  {
+                    "path": "HKCU\\Software\\TrimTest"
+                  }
+                ],
+                "excludePaths": [
+                  "HKCU\\Software\\TrimTest::ValueName"
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A3 两条规则目标精确重复",
+      "ok": false,
+      "mustTrigger": [
+        "A3"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a3-a",
+                "name": "重复甲",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest\\dup",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              },
+              {
+                "id": "c-a3-b",
+                "name": "重复乙",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest\\dup",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A3 两条规则 pathPs 同根（登记面扩到目录型，2026-10-23）",
+      "ok": false,
+      "mustTrigger": [
+        "A3"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a3ps-a",
+                "name": "目录型甲",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "pathPs": "$env:LOCALAPPDATA + '\\TrimTestPs'",
+                "ver": 20260928
+              },
+              {
+                "id": "c-a3ps-b",
+                "name": "目录型乙（与甲同根，只差大小写）",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "pathPs": "$env:LOCALAPPDATA + '\\trimtestps'",
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "合法：目录型与文件型混排、根互不相同（防 A3 的 ps 面收紧过头）",
+      "ok": true,
+      "mustTrigger": [],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-ps-ok-a",
+                "name": "目录型独立根",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "pathPs": "$env:LOCALAPPDATA + '\\TrimTestPsA'",
+                "ver": 20260928
+              },
+              {
+                "id": "c-ps-ok-b",
+                "name": "文件型另一根",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTestPsC",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A4 deleteMode 回潮",
+      "ok": false,
+      "mustTrigger": [
+        "A4"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a4",
+                "name": "删除方式回潮",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "deleteMode": "recycle",
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A4 excludeKeys 回潮（执行侧未实现过滤）",
+      "ok": false,
+      "mustTrigger": [
+        "A4"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a4-exclude-keys",
+                "name": "排除键回潮",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "excludeKeys": [],
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A5 groups 为空数组",
+      "ok": false,
+      "mustTrigger": [
+        "A5"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": []
+      }
+    },
+    {
+      "label": "A5 rulesVersion 非数字",
+      "ok": false,
+      "mustTrigger": [
+        "A5"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": "20260928",
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a5-ver",
+                "name": "字符串版本",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": "20260928"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A6 缺必填字段 evidence",
+      "ok": false,
+      "mustTrigger": [
+        "A6"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a6-evidence",
+                "name": "缺依据",
+                "risk": "low",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A6 risk 不在枚举内",
+      "ok": false,
+      "mustTrigger": [
+        "A6"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a6-risk",
+                "name": "非法风险级",
+                "risk": "deluxe",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A6 prov.sourceClass 不在来源级别枚举内",
+      "ok": false,
+      "mustTrigger": [
+        "A6"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a6-sourceclass",
+                "name": "非法来源级",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "imported",
+                  "sourceClass": "imported",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A6 prov 缺 ref",
+      "ok": false,
+      "mustTrigger": [
+        "A6"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a6-provref",
+                "name": "缺出处",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A6 recommended 写成字符串",
+      "ok": false,
+      "mustTrigger": [
+        "A6"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a6-bool",
+                "name": "布尔写错",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": "true",
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A7 fileKeys 缺显式 recurse",
+      "ok": false,
+      "mustTrigger": [
+        "A7"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a7-recurse",
+                "name": "依赖缺省值",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*"
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A7 restartProcesses 存在却是空数组（静默失效）",
+      "ok": false,
+      "mustTrigger": [
+        "A7"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a7-empty-array",
+                "name": "空约束",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "restartProcesses": [],
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 minAgeHours 与 minAgeDays 同时声明",
+      "ok": false,
+      "mustTrigger": [
+        "A9"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a9-both",
+                "name": "时效互斥",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "minAgeHours": 24,
+                "minAgeDays": 1,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 minAgeDays 非正整数",
+      "ok": false,
+      "mustTrigger": [
+        "A9"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a9-zero",
+                "name": "零时效",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "minAgeDays": 0,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 缺省轴：只声明 minAgeDays、不写 ageAxis（G-1：按 mtime 解释，合法）",
+      "ok": true,
+      "mustTrigger": [],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-age-axis-default",
+                "name": "缺省轴",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "minAgeDays": 7,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 合法单轴：minAgeDays + ageAxis=ctime（G-1）",
+      "ok": true,
+      "mustTrigger": [],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-age-axis-ctime",
+                "name": "创建时间轴",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "minAgeDays": 7,
+                "ageAxis": "ctime",
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 ageAxis 脱离 minAge*：没有年龄护栏却声明轴（G-1）",
+      "ok": false,
+      "mustTrigger": [
+        "A9"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-age-axis-orphan",
+                "name": "孤立轴",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "ageAxis": "mtime",
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 ageAxis 非法枚举（G-1）",
+      "ok": false,
+      "mustTrigger": [
+        "A9"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-age-axis-badenum",
+                "name": "非法轴",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "minAgeDays": 7,
+                "ageAxis": "birthtime",
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A9 ageAxis 双轴数组形态（G-1：本版只允许单轴，不设计 AND/OR 语义）",
+      "ok": false,
+      "mustTrigger": [
+        "A9"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-age-axis-dual",
+                "name": "双轴",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "minAgeDays": 7,
+                "ageAxis": [
+                  "mtime",
+                  "ctime"
+                ],
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A10 条目未知字段 sizeHint",
+      "ok": false,
+      "mustTrigger": [
+        "A10"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a10-item",
+                "name": "执行侧不认的字段",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "sizeHint": 123,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A10 顶层未知字段",
+      "ok": false,
+      "mustTrigger": [
+        "A10"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "extraTop": 1,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a10-top",
+                "name": "顶层多出字段",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A10 fileKeys 未知字段 depth",
+      "ok": false,
+      "mustTrigger": [
+        "A10"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a10-fk",
+                "name": "子对象多出字段",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true,
+                    "depth": 2
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A10 regKeys 未知字段 hive",
+      "ok": false,
+      "mustTrigger": [
+        "A10"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a10-rk",
+                "name": "注册表子对象多出字段",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "regKeys": [
+                  {
+                    "path": "HKCU\\Software\\TrimTest",
+                    "hive": "HKCU"
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A10 prov 未知字段 url",
+      "ok": false,
+      "mustTrigger": [
+        "A10"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-a10-prov",
+                "name": "溯源多出字段",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30",
+                  "url": "https://example.invalid"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A11 id 含空格与感叹号",
+      "ok": false,
+      "mustTrigger": [
+        "A11"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "bad id!",
+                "name": "非法 id",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A11 id 重复",
+      "ok": false,
+      "mustTrigger": [
+        "A11"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "id": "c-dup-id",
+                "name": "甲",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest\\a",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              },
+              {
+                "id": "c-dup-id",
+                "name": "乙",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest\\b",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A11 id 缺失",
+      "ok": false,
+      "mustTrigger": [
+        "A6",
+        "A11"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "items": [
+              {
+                "name": "没有 id",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A12 条目缺 ver（版本戳对齐）",
+      "ok": false,
+      "mustTrigger": [
+        "A12"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ]
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A12 条目 ver 与顶层不等",
+      "ok": false,
+      "mustTrigger": [
+        "A12"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260101
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260101
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A12 条目 ver 非数字",
+      "ok": false,
+      "mustTrigger": [
+        "A12"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": "20260928"
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": "20260928"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A13 条目没有任何活路径来源（candidatesPs 自 D19 修复 2026-10-01 起已是活键：主条目只带它不再触发 A13；子组条目一条来源都没有，仍必须拒）",
+      "ok": false,
+      "mustTrigger": [
+        "A13"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "ver": 20260928,
+                "candidatesPs": [
+                  "$env:APPDATA + '\\X\\Cache'"
+                ]
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A13 专用分流取值未登记",
+      "ok": false,
+      "mustTrigger": [
+        "A13"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "ver": 20260928,
+                "fileCleanType": "telegram"
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A14 贡献项 weight 越界（上限 3）",
+      "ok": false,
+      "mustTrigger": [
+        "A14"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "evidenceItems": [
+                  {
+                    "text": "a",
+                    "weight": 4
+                  },
+                  {
+                    "text": "b",
+                    "weight": 1
+                  }
+                ]
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A14 贡献项缺 text",
+      "ok": false,
+      "mustTrigger": [
+        "A14"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "evidenceItems": [
+                  {
+                    "weight": 1
+                  },
+                  {
+                    "text": "b",
+                    "weight": 1
+                  }
+                ]
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A14 贡献项全是 0 分解释项",
+      "ok": false,
+      "mustTrigger": [
+        "A14"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "evidenceItems": [
+                  {
+                    "text": "a",
+                    "weight": 0
+                  },
+                  {
+                    "text": "b",
+                    "weight": 0
+                  }
+                ]
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A14 合法包：含 0 分解释项但有一个正分事实",
+      "ok": true,
+      "mustTrigger": [],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "selftest-ok",
+                "name": "自检项",
+                "risk": "low",
+                "evidence": "只作用于测试目录",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "tests/selftest",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928,
+                "evidenceItems": [
+                  {
+                    "text": "Windows 更新安装日志，目录内容可再生",
+                    "weight": 2
+                  },
+                  {
+                    "text": "部分第三方维护工具也会在此写日志，仅作背景说明",
+                    "weight": 0
+                  }
+                ]
+              }
+            ],
+            "subGroups": [
+              {
+                "id": "g1-sub",
+                "name": "子组",
+                "items": [
+                  {
+                    "id": "selftest-sub",
+                    "name": "子组项",
+                    "risk": "medium",
+                    "ifDeleted": "夹具样本：不指向本机任何真实路径，只用于两侧对拍（A15 除最低档外必填）。",
+                    "evidence": "只作用于测试目录",
+                    "recommended": false,
+                    "domain": "app",
+                    "group": "g1-sub",
+                    "nature": "cache",
+                    "regenerable": true,
+                    "minAgeDays": 7,
+                    "prov": {
+                      "source": "builtin",
+                      "sourceClass": "windows-doc",
+                      "ref": "tests/selftest",
+                      "reviewedAt": "2026-09-30"
+                    },
+                    "fileKeys": [
+                      {
+                        "path": "%APPDATA%\\TrimTest\\cache",
+                        "pattern": "*.tmp",
+                        "recurse": false
+                      }
+                    ],
+                    "regKeys": [
+                      {
+                        "path": "HKCU\\Software\\TrimTest",
+                        "value": "LastRun"
+                      }
+                    ],
+                    "ver": 20260928
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A15 medium 缺 ifDeleted（2026-10-23 扩档：除最低档外全必填，两侧同判据）",
+      "ok": false,
+      "mustTrigger": [
+        "A15"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "c-a15-medium-missing",
+                "name": "中危无后果",
+                "risk": "medium",
+                "evidence": "e",
+                "recommended": false,
+                "domain": "system",
+                "group": "g1",
+                "nature": "action",
+                "regenerable": false,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A15 high 缺 ifDeleted（P2-1：高危必须写明删除后果）",
+      "ok": false,
+      "mustTrigger": [
+        "A15"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "c-a15-high-missing",
+                "name": "高危无后果",
+                "risk": "high",
+                "evidence": "e",
+                "recommended": false,
+                "domain": "system",
+                "group": "g1",
+                "nature": "action",
+                "regenerable": false,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A15 high ifDeleted 空串（写了就必须有内容）",
+      "ok": false,
+      "mustTrigger": [
+        "A15"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "c-a15-high-empty",
+                "name": "高危空后果",
+                "risk": "high",
+                "evidence": "e",
+                "recommended": false,
+                "domain": "system",
+                "group": "g1",
+                "nature": "action",
+                "regenerable": false,
+                "ifDeleted": "   ",
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "label": "A15 ifDeleted 非字符串（数字形态）",
+      "ok": false,
+      "mustTrigger": [
+        "A15"
+      ],
+      "pkg": {
+        "version": 2,
+        "rulesVersion": 20260928,
+        "groups": [
+          {
+            "key": "g1",
+            "title": "自检组",
+            "icon": "gear",
+            "items": [
+              {
+                "id": "c-a15-nonstr",
+                "name": "后果非字符串",
+                "risk": "low",
+                "evidence": "e",
+                "recommended": true,
+                "domain": "system",
+                "group": "g1",
+                "nature": "log",
+                "regenerable": true,
+                "ifDeleted": 42,
+                "prov": {
+                  "source": "builtin",
+                  "sourceClass": "independent",
+                  "ref": "r",
+                  "importedAt": "2026-09-30",
+                  "reviewedAt": "2026-09-30"
+                },
+                "fileKeys": [
+                  {
+                    "path": "%LOCALAPPDATA%\\TrimTest",
+                    "pattern": "*",
+                    "recurse": true
+                  }
+                ],
+                "ver": 20260928
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

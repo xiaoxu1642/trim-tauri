@@ -274,11 +274,31 @@ function classKeyProblems(vocab, keys, fallback) {
 {
   const groups = new Set((Array.isArray(catalog) ? catalog : []).map((x) => x.group));
   const byGroup = new Set(Object.keys(intro.scopes.optimizer.byGroup || {}));
+  const groupMissing = setDiff(groups, byGroup);
+  const groupExtra = setDiff(byGroup, groups);
   check(
-    groups.size >= 10 && byGroup.size >= 10 && setDiff(groups, byGroup).length === 0 && setDiff(byGroup, groups).length === 0,
+    groups.size >= 10 && byGroup.size >= 10 && groupMissing.length === 0 && groupExtra.length === 0,
     `⑧a byGroup ⇄ runtime 原始分组（${byGroup.size} / ${groups.size}）`,
-    `目录缺简介 ${setDiff(groups, byGroup).join('、') || '无'}；简介多出 ${setDiff(byGroup, groups).join('、') || '无'}`,
+    `目录缺简介 ${groupMissing.join('、') || '无'}；简介多出 ${groupExtra.join('、') || '无'}`,
   );
+  // T1f-02 多组漂移一次报全：伪造两组缺失，必须同时出现在明细里（不得只报首条）
+  {
+    const fakeGroups = new Set([...groups, '__fake_group_a__', '__fake_group_b__']);
+    const fakeMissing = setDiff(fakeGroups, byGroup);
+    const reportedBoth = fakeMissing.includes('__fake_group_a__') && fakeMissing.includes('__fake_group_b__');
+    check(reportedBoth,
+      '⑧a 对照：多组漂移必须一次报全（伪造两组缺失，不得只报首条）',
+      reportedBoth ? `抓到 ${fakeMissing.length} 组` : '判据疑似只报首条');
+  }
+  // T1f-02 注释声称与实际数据形状一致性：注释称 byGroup 是「键 → 简介字符串」对象，
+  // 若实际数据漂成别的形状（数组/null/非字符串值），此处必须判红。
+  {
+    const bg = intro.scopes.optimizer.byGroup || {};
+    const badShape = Object.entries(bg).filter(([, v]) => typeof v !== 'string' || v.trim() === '');
+    check(badShape.length === 0,
+      `⑧a 形状对拍：byGroup 每个值是简介字符串（${Object.keys(bg).length} 组）`,
+      badShape.length ? `非字符串/空值 ${badShape.length} 组：${badShape.slice(0, 3).map(([k]) => k).join('、')}` : '');
+  }
 
   const mcJs = fs.readFileSync(path.join(ROOT, 'src', 'scripts', 'memoryclean.js'), 'utf8');
   const rm = mcJs.match(/const REGIONS = \[([\s\S]*?)\n  \];/);

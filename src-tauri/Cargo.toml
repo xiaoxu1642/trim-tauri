@@ -178,6 +178,8 @@ features = [
     "Win32_Devices_Properties",
     # P0-02：原生输出 OEM 代码页解码（MultiByteToWideChar / GetOEMCP）
     "Win32_Globalization",
+    # R2a-01 学习库跨进程文件锁：LockFileEx / OVERLAPPED 在 windows 0.61 由这个 feature 门控
+    "Win32_System_IO",
 ]
 
 [profile.dev]

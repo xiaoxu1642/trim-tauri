@@ -176,7 +176,10 @@ function collect(text, file, token) {
     while ((idx = cleanLine.indexOf(token, from)) >= 0) {
       const before = cleanLine.slice(0, idx);
       if (!defRe.test(before.replace(/\s+/g, ' ').replace('fn ', 'fn'))) {
-        const lineStart = text.split(/\r?\n/).slice(0, lineIndex).reduce((sum, line) => sum + line.length + 1, 0);
+        // CRLF 兼容：每行实际分隔符可能是 \r\n（双字节）。旧实现恒按单行宽累加，
+        // 在 CRLF 文件上越往后偏移越小线，argsOf 会切到完全不相干的实参。
+        const sep = text.includes('\r\n') ? 2 : 1;
+        const lineStart = text.split(/\r?\n/).slice(0, lineIndex).reduce((sum, line) => sum + line.length + sep, 0);
         const absoluteIdx = lineStart + idx;
         const args = argsOf(text, absoluteIdx + token.length - 1);
       hits.push({
@@ -378,6 +381,7 @@ const TIMEOUT_SPAWN_SITES = [
   { file: 'src-tauri/src/engine/native/startup.rs', anchor: '&["export", &export_path, reg_file_str, "/y"]', reason: '启动项禁用台账：删值前整键备份' },
   { file: 'src-tauri/src/engine/native/peripheral.rs', anchor: '&["export", &reg_path, stage_str, "/y"]', reason: '外设优化写值前逐键备份（B2-2：导出到私有中转件，落位由 land_backup 判根后 rename）' },
   { file: 'src-tauri/src/engine/native/cleanup.rs', anchor: '&["export", &export_path, stage_str, "/y"]', reason: 'cleanup regKeys 删除前逐键备份（R5a-M11：导出到私有中转件，落位由 land_backup 判根后 rename）' },
+  // CRLF 兼容：residue.rs 的 export 参数是多行实参，anchor 不跨行，只钉唯一参数片段。
   { file: 'src-tauri/src/commands/uninstall/residue.rs', anchor: '&["export", &export_path, &file_str, "/y"]', reason: '残留 reg_key 删除前整键备份（B2-3：file_str 由 backup_export_path 自检后返回，故取引用）' },
   { file: 'src-tauri/src/commands/uninstall/residue.rs', anchor: '&["export", key_part, &file_str, "/y"]', reason: '残留 reg_value 删值前父键备份（B2-3：同上，导出前自检）' },
   // 维护任务（v2-L4P-37/F-6）：sfc/DISM/sc，30 分钟上限

@@ -364,14 +364,30 @@ if (notDef.length) g.fail(`F2 有 ${notDef.length} 条静态脚本未加 defer�
 else g.ok(`F2 静态脚本除豁免的 ${EXEMPT_NOT_DEFER.join(', ')} 外全部带 defer（豁免理由：必须早于首次绘制挂主题类）`);
 
 // T1d-L01：子窗 HTML 的 head 内脚本同样不许 parser-blocking（body 末尾脚本不受此限）。
-for (const f of readdirSync(SRC).filter((n) => n.endsWith('.html'))) {
-  const html = readFileSync(join(SRC, f), 'utf8');
-  const head = html.split(/<\/head>/i)[0] || '';
-  const bad = scriptSrcs(head)
-    .map((s) => ({ rel: s.src.split('/').pop(), defer: s.defer }))
-    .filter((s) => !s.defer && !EXEMPT_NOT_DEFER.includes(`scripts/${s.rel}`))
-    .map((s) => s.rel);
-  if (bad.length) g.fail(`F2b ${f} 的 head 内脚本未加 defer：${JSON.stringify(bad)}`);
+// T1d-04：head 脚本对象为 0 时显式 SKIP（「本节未校验」），不得打印 ✓——
+// 4 份 HTML 的 head 段当前零脚本，F2b 恒空数组若判绿等于 0 对象假绿。
+{
+  const headFiles = [];
+  let headScripts = 0;
+  const badAll = [];
+  for (const f of readdirSync(SRC).filter((n) => n.endsWith('.html'))) {
+    const html = readFileSync(join(SRC, f), 'utf8');
+    const head = html.split(/<\/head>/i)[0] || '';
+    const srcs = scriptSrcs(head);
+    headFiles.push({ f, headScriptCount: srcs.length });
+    headScripts += srcs.length;
+    for (const s of srcs) {
+      const rel = s.src.split('/').pop();
+      if (!s.defer && !EXEMPT_NOT_DEFER.includes(`scripts/${rel}`)) badAll.push(`${f}: ${rel}`);
+    }
+  }
+  if (badAll.length) {
+    g.fail(`F2b ${badAll.length} 个 head 内脚本未加 defer（parser-blocking）：${JSON.stringify(badAll)}`);
+  } else if (headScripts === 0) {
+    g.warn(`F2b 子窗 head 内脚本：0 个脚本（${headFiles.length} 份 HTML 的 head 段全无 script）—— 本节未校验（SKIP，不是通过）`);
+  } else {
+    g.ok(`F2b 子窗 head 内脚本：${headFiles.length} 份 HTML / ${headScripts} 个 head 脚本，无未加 defer 的 parser-blocking`);
+  }
 }
 
 // F4 首屏 ∩ 按需

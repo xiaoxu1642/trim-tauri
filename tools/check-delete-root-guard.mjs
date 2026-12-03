@@ -76,6 +76,54 @@ function resultEntersControl(body, exprRe) {
   }
   return false;
 }
+
+/**
+ * T1e-04（2026-12-03）：旧实现只问「判定结果进没进 if」—— 同函数里一个**无关的**
+ * if（例如 `if !verdict.is_trusted() { return }` 之外还夹一个 `if x.len() > 0 { … }`）
+ * 只要判定文本出现在 if 分支里就算过。支配要求更严：
+ *   · `!verdict.is_trusted() { return }`（拒绝分支先退出）—— 判定点必须在函数体内
+ *     **先于**删除点（文本序），且删除点落在其后继续执行的区段；
+ *   · `verdict.is_trusted() { …删除… }`（可信分支包含删除）—— 判定点支配删除点。
+ * 判定与删除点之间不得插入另一个同根判定（后判不算支配）。文本级、函数体粒度。
+ */
+function guardDominatesDeletes(body) {
+  // 删除点（文本序）
+  const delAt = [];
+  for (const d of DESTRUCTIVE) {
+    let i = body.indexOf(d);
+    while (i !== -1) { delAt.push(i); i = body.indexOf(d, i + 1); }
+  }
+  if (delAt.length === 0) return false;
+  // 判定点：只收**进控制表达式**的判定位置（复用 resultEntersControl 口径，
+  // `let _ = …is_trusted()` 的丢弃形态不算判定点 —— 否则 C18/C19 会被支配腿误放行）。
+  const guardAt = [];
+  const chain = new RegExp(GUARD_CHAIN.source, GUARD_CHAIN.flags + 'g');
+  for (const m of body.matchAll(chain)) {
+    if (resultEntersControl(body.slice(0, m.index) + m[0], /is_trusted\s*\(/)) guardAt.push(m.index);
+  }
+  for (const m of body.matchAll(/\blet\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*inspect_root\s*\(/g)) {
+    const name = m[1];
+    if (name === '_') continue;
+    const readRe = new RegExp(`\\b${name}\\s*(?:\\?\\.)?\\.is_trusted\\s*\\(`, 'g');
+    for (const r of body.matchAll(readRe)) {
+      if (resultEntersControl(body.slice(0, r.index) + r[0], new RegExp(`\\b${name}\\s*(?:\\?\\.)?\\.is_trusted\\s*\\(`))) guardAt.push(r.index);
+    }
+  }
+  if (guardAt.length === 0) return false;
+  // 支配：存在一个判定点，先于**所有**删除点，且其后区段（无第二个同根判定隔断）
+  // 内含删除点。两个形态都算：拒绝分支先退出（!x { return }）与可信分支包含删除。
+  const firstDel = Math.min(...delAt);
+  for (const gp of guardAt) {
+    if (gp >= firstDel) continue; // 判定在后于首个删除点 ⇒ 不支配
+    // 判定与首个删除点之间不得出现另一个判定点（后判隔断不算支配）
+    const between = guardAt.filter((x) => x > gp && x < firstDel);
+    if (between.length > 0) continue;
+    // 判定点之前不得有删除点（删除先于判定 ⇒ 判定管不到它）
+    if (delAt.some((d) => d < gp)) continue;
+    return true;
+  }
+  return false;
+}
 function hasRootGuard(body) {
   if (resultEntersControl(body, GUARD_CHAIN)) return true;
   for (const m of body.matchAll(/\blet\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[^;]*inspect_root\s*\(/g)) {
@@ -219,7 +267,9 @@ function build(code) {
       // inspect_root 腿的 `let _ = …is_trusted()` 与 native 两腿的 `let _ = …` 同样判红。
       guards: hasRootGuard(body)
         || resultEntersControl(body, GUARD_PROTECTED)
-        || resultEntersControl(body, GUARD_BENCH),
+        || resultEntersControl(body, GUARD_BENCH)
+        // T1e-04：inspect_root 判定必须支配实际删除点（同根、文本序在前、不被隔断）。
+        || (body.includes(READ) && guardDominatesDeletes(body)),
       calls: null,
       argCalls: null,
     };

@@ -42,6 +42,10 @@ import { verifyBody, canonicalBodyText, verifyRulesFile } from './sign-cleanup-r
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DATA_DIR = join(ROOT, 'src-tauri', 'data');
 const g = gate(import.meta.url);
+// T1b-M08：skipped 段集合。每次 g.skipUnlessPresent 返回 true 都记账，终态必须
+// 明示「N 节未校验」，不与「全部通过」共用成功语。只在本门禁内部维护，不改共享 gate。
+const skippedSections = [];
+const recordSkip = (label) => { skippedSections.push(label); };
 
 const TARGETS = [
   'src-tauri/data/cleanup-rules.json',
@@ -100,6 +104,7 @@ const TARGETS = [
     const abs = join(ROOT, rel);
     if (!existsSync(abs)) {
       g.skipUnlessPresent(abs, `${rel}（内联签名产物体正对照）`);
+      recordSkip(`${rel}（内联签名产物体正对照）`);
       continue;
     }
     const parsed = JSON.parse(readFileSync(abs, 'utf8'));
@@ -196,7 +201,14 @@ if (bad.length) g.fail(`存在签名不符/缺失的产物（改后必须重签�
         `跨语言规范化对拍 ${cases.length} 例（Node 实现 ⇄ 夹具 expected 逐字节相等）：${[...names].join('、')}`,
       );
     }
+  } else {
+    recordSkip('rules-canonical 跨语言夹具');
   }
 }
 
-g.finish('数据产物验签门禁全部通过');
+if (skippedSections.length > 0) {
+  console.log(`⊘ 本节共 ${skippedSections.length} 节未校验：${skippedSections.join('、')}`);
+  g.finish(`数据产物验签门禁：${skippedSections.length} 节未校验（非全部通过）`);
+} else {
+  g.finish('数据产物验签门禁全部通过');
+}

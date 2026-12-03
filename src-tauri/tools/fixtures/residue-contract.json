@@ -1,0 +1,2920 @@
+{
+  "_generatedBy": "tools/gen-residue-fixture.mjs",
+  "_note": "本文件由 gen-residue-fixture 生成；补用例改生成器，不要手改",
+  "regVectors": [
+    {
+      "target": "HKLM",
+      "blocked": true,
+      "cls": "hive 根"
+    },
+    {
+      "target": "HKCU",
+      "blocked": true,
+      "cls": "hive 根"
+    },
+    {
+      "target": "HKLM\\SOFTWARE",
+      "blocked": true,
+      "cls": "容器本身"
+    },
+    {
+      "target": "HKCU\\Software",
+      "blocked": true,
+      "cls": "容器本身"
+    },
+    {
+      "target": "HKLM\\SYSTEM",
+      "blocked": true,
+      "cls": "系统单元"
+    },
+    {
+      "target": "HKLM\\SAM",
+      "blocked": true,
+      "cls": "系统单元"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node",
+      "blocked": true,
+      "cls": "容器本身"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Classes",
+      "blocked": true,
+      "cls": "COM 命名空间"
+    },
+    {
+      "target": "HKCU\\Software\\Classes\\AppID",
+      "blocked": true,
+      "cls": "COM 命名空间"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Clients",
+      "blocked": true,
+      "cls": "系统命名空间"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\RegisteredApplications",
+      "blocked": true,
+      "cls": "系统命名空间"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows",
+      "blocked": true,
+      "cls": "组策略子树"
+    },
+    {
+      "target": "HKCU\\Environment",
+      "blocked": true,
+      "cls": "环境层（D4 只报告不修改）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\ODBC\\ODBCINI",
+      "blocked": true,
+      "cls": "机器级共享"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft",
+      "blocked": true,
+      "cls": "Microsoft 树根"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\MICROSOFT\\WINDOWS\\CURRENTVERSION\\RUN",
+      "blocked": true,
+      "cls": "自启动"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Installer\\Folders",
+      "blocked": true,
+      "cls": "安装器台账"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+      "blocked": true,
+      "cls": "枚举漏网靠默认拒绝"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList",
+      "blocked": true,
+      "cls": "用户配置文件表"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\acme.exe",
+      "blocked": true,
+      "cls": "IFEO 钩子"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\acme.exe",
+      "blocked": true,
+      "cls": "IFEO 钩子（32 位视图）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows Defender",
+      "blocked": true,
+      "cls": "安全产品"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\Shell\\MuiCache",
+      "blocked": true,
+      "cls": "Shell 缓存"
+    },
+    {
+      "target": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules",
+      "blocked": true,
+      "cls": "SYSTEM 子树覆盖"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall",
+      "blocked": true,
+      "cls": "Uninstall 容器本身"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths",
+      "blocked": true,
+      "cls": "App Paths 容器本身"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Tracing",
+      "blocked": true,
+      "cls": "Tracing 容器本身"
+    },
+    {
+      "target": "HKLM\\SECURITY",
+      "blocked": true,
+      "cls": "系统单元（清单等值）"
+    },
+    {
+      "target": "HKLM\\BCD00000000",
+      "blocked": true,
+      "cls": "系统单元（清单等值）"
+    },
+    {
+      "target": "HKLM\\COMPONENTS",
+      "blocked": true,
+      "cls": "系统单元（清单等值）"
+    },
+    {
+      "target": "HKLM\\DRIVERS",
+      "blocked": true,
+      "cls": "系统单元（清单等值）"
+    },
+    {
+      "target": "HKLM\\HARDWARE",
+      "blocked": true,
+      "cls": "系统单元（清单等值）"
+    },
+    {
+      "target": "HKCU\\Software\\Policies\\Acme",
+      "blocked": true,
+      "cls": "组策略子树（其下产品键）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Policies\\Acme",
+      "blocked": true,
+      "cls": "组策略子树（32 位重定向，其下产品键）"
+    },
+    {
+      "target": "HKCU\\Software\\Clients\\Mail\\Acme",
+      "blocked": true,
+      "cls": "客户端命名空间（其下产品键）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Khronos",
+      "blocked": true,
+      "cls": "图形接口登记（清单等值）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\OpenGL",
+      "blocked": true,
+      "cls": "图形接口登记（清单等值）"
+    },
+    {
+      "target": "HKCU\\Network\\Acme",
+      "blocked": true,
+      "cls": "用户网络映射（其下项）"
+    },
+    {
+      "target": "HKCU\\Volatile Environment",
+      "blocked": true,
+      "cls": "环境层（清单等值）"
+    },
+    {
+      "target": "HKEY_LOCAL_MACHINE\\SOFTWARE",
+      "blocked": true,
+      "cls": "长写法别名"
+    },
+    {
+      "target": "hkey_local_machine\\software\\microsoft",
+      "blocked": true,
+      "cls": "小写别名"
+    },
+    {
+      "target": "HKLM/SOFTWARE/Microsoft",
+      "blocked": true,
+      "cls": "斜杠改写"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\",
+      "blocked": true,
+      "cls": "尾随分隔符"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\.\\Microsoft",
+      "blocked": true,
+      "cls": "含 . 段"
+    },
+    {
+      "target": "HKCR\\Acme",
+      "blocked": true,
+      "cls": "不支持的 hive"
+    },
+    {
+      "target": "HKU\\S-1-5-21-0\\Software",
+      "blocked": true,
+      "cls": "不支持的 hive"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\ESET",
+      "blocked": false,
+      "cls": "产品键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\360Safe",
+      "blocked": false,
+      "cls": "产品键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Piriform",
+      "blocked": false,
+      "cls": "产品键"
+    },
+    {
+      "target": "HKCU\\Software\\RoboForm",
+      "blocked": false,
+      "cls": "产品键"
+    },
+    {
+      "target": "HKCU\\Software\\Tencent\\WeChat",
+      "blocked": false,
+      "cls": "产品键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\ESET",
+      "blocked": false,
+      "cls": "32 位产品键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\ESET\\ESET Smart Security",
+      "blocked": false,
+      "cls": "产品键的下层"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VLC media player_is1",
+      "blocked": false,
+      "cls": "卸载键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{1D180B6A-C6AE-4D6E-A2A8-000000001001}",
+      "blocked": false,
+      "cls": "32 位卸载键"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AcmeEditor",
+      "blocked": false,
+      "cls": "当前用户卸载键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Tracing\\acme_RASAPI32",
+      "blocked": false,
+      "cls": "Tracing 叶键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\acme.exe",
+      "blocked": false,
+      "cls": "App Paths 叶键"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\acme.exe",
+      "blocked": false,
+      "cls": "App Paths 叶键（32 位视图）"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\acme.exe",
+      "blocked": false,
+      "cls": "App Paths 叶键（当前用户）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Tracing\\acme_RASAPI32",
+      "blocked": false,
+      "cls": "Tracing 叶键（32 位视图）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Acme\\Image File Execution Options\\acme.exe",
+      "blocked": false,
+      "cls": "非 IFEO 路径（同名字样的产品键）"
+    }
+  ],
+  "runValueVectors": [
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::Acme AutoStart",
+      "gate": "allowed",
+      "cls": "HKCU Run 具名值"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce::Acme",
+      "gate": "allowed",
+      "cls": "HKCU RunOnce 具名值"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run::Acme",
+      "gate": "allowed",
+      "cls": "HKLM 64 位 Run"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunOnce::Acme",
+      "gate": "allowed",
+      "cls": "HKLM 64 位 RunOnce"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run::Acme",
+      "gate": "allowed",
+      "cls": "HKLM 32 位 Run"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnce::Acme",
+      "gate": "allowed",
+      "cls": "HKLM 32 位 RunOnce"
+    },
+    {
+      "target": "HKEY_CURRENT_USER\\Software\\MICROSOFT\\windows\\currentversion\\run::Acme",
+      "gate": "allowed",
+      "cls": "长写法 + 大小写混写归一后放行"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::",
+      "gate": "denied",
+      "cls": "值名为空"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::   ",
+      "gate": "denied",
+      "cls": "值名纯空白"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::*",
+      "gate": "denied",
+      "cls": "通配清值"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::Acme ",
+      "gate": "denied",
+      "cls": "值名尾随空白"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run:: Acme",
+      "gate": "denied",
+      "cls": "值名前导空白"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::a\\b",
+      "gate": "denied",
+      "cls": "值名含反斜杠（多层）"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::a::b",
+      "gate": "denied",
+      "cls": "值名含 ::"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnceEx::Acme",
+      "gate": "denied",
+      "cls": "RunOnceEx 不在本轮范围"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\RunServices::Acme",
+      "gate": "denied",
+      "cls": "RunServices 不在本轮范围"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\Sub::Acme",
+      "gate": "denied",
+      "cls": "更深一层不是根"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RunMRU::X",
+      "gate": "denied",
+      "cls": "Microsoft 树内其它叶子"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnceEx::Acme",
+      "gate": "denied",
+      "cls": "32 位视图的 RunOnceEx"
+    },
+    {
+      "target": "HKCU\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\Shell\\MuiCache::acme.exe.FriendlyAppName",
+      "gate": "not-governed",
+      "cls": "MuiCache（既有候选）"
+    },
+    {
+      "target": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\SharedAccess\\Parameters\\FirewallPolicy\\FirewallRules::{GUID-1}",
+      "gate": "not-governed",
+      "cls": "防火墙规则（既有候选）"
+    },
+    {
+      "target": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\bam\\State\\UserSettings\\S-1-5-21-0::C:\\Gone\\a.exe",
+      "gate": "not-governed",
+      "cls": "BAM（既有候选）"
+    },
+    {
+      "target": "HKCU\\Software\\Acme\\Editor::InstallDir",
+      "gate": "not-governed",
+      "cls": "普通 HKCU 产品键值"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\ESET::InstallDir",
+      "gate": "not-governed",
+      "cls": "普通 HKLM 产品键值"
+    },
+    {
+      "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+      "gate": "not-governed",
+      "cls": "键目标（该走删树分支与 A1）"
+    },
+    {
+      "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run\\",
+      "gate": "not-governed",
+      "cls": "尾随分隔符归一化失败附近形态（无 ::）"
+    },
+    {
+      "target": "HKCR\\Acme::X",
+      "gate": "denied",
+      "cls": "不支持的 hive"
+    },
+    {
+      "target": "HKCU\\Software\\.\\Microsoft::X",
+      "gate": "denied",
+      "cls": "含 . 段"
+    },
+    {
+      "target": "HKCU\\Software\\Acme\\..\\Microsoft::X",
+      "gate": "denied",
+      "cls": "含 .. 段"
+    }
+  ],
+  "packages": [
+    {
+      "label": "基线合法包",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "顶层未知字段",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        },
+        "extra": 1
+      },
+      "mustTrigger": "顶层 未知字段"
+    },
+    {
+      "label": "条目缺 ver（版本戳对齐）",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "缺条目级版本戳"
+    },
+    {
+      "label": "条目 ver 与顶层不等",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260101,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "与顶层 rulesVersion"
+    },
+    {
+      "label": "条目 ver 非数字",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": "20260928",
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "与顶层 rulesVersion"
+    },
+    {
+      "label": "规则条目未知字段 recurse",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ],
+            "recurse": true
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "未知字段"
+    },
+    {
+      "label": "residue 条目未知字段 flags",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录",
+                "flags": "x"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "residue 未知字段"
+    },
+    {
+      "label": "reg_value 缺 :: 分隔",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "恰好一个 ::"
+    },
+    {
+      "label": "reg_value 值名为空",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKCU\\Software\\Acme\\Editor::",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "值名为空"
+    },
+    {
+      "label": "reg_value 键路径为系统容器",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKLM\\SOFTWARE::Acme",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "受保护容器"
+    },
+    {
+      "label": "reg_value 键路径在 Run（系统命名空间按键路径否决）",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run::Acme AutoStart",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "系统命名空间"
+    },
+    {
+      "label": "reg_value 含两个 ::",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKCU\\Software\\Acme::a::b",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "恰好一个 ::"
+    },
+    {
+      "label": "reg_value 键路径用变量",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "%APPDATA%\\Acme::Foo",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "不允许变量形态"
+    },
+    {
+      "label": "reg_value 值名首尾含空白",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKCU\\Software\\Acme\\Editor::Foo ",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "首尾含空白"
+    },
+    {
+      "label": "shortcut 非 .lnk 后缀",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "shortcut",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "必须是 .lnk"
+    },
+    {
+      "label": "shortcut 含通配符",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "shortcut",
+                "target": "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\*.lnk",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "目标含通配符"
+    },
+    {
+      "label": "合法：reg_value 目标（键路径::值名）",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_value",
+                "target": "HKCU\\Software\\Acme\\Editor::InstallDir",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "合法：shortcut 目标（.lnk）",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "shortcut",
+                "target": "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Acme Editor.lnk",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "三条件组只剩一组（双条件拍板）",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "三条件组只有"
+    },
+    {
+      "label": "三条件组全空",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [],
+            "publisher": [],
+            "uninstallKey": [],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "三条件组只有"
+    },
+    {
+      "label": "合法：恰好两组（放行边界）",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "displayName 不是数组",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": "Acme Editor",
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "displayName 不是数组"
+    },
+    {
+      "label": "匹配组含空白元素",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "  "
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "含空白或超长条目"
+    },
+    {
+      "label": "未登记 %TOKEN%",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%ONEDRIVE%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "未登记"
+    },
+    {
+      "label": "token 根（无子段）",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "禁止 token 根"
+    },
+    {
+      "label": "token 根带尾随分隔符",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "禁止 token 根"
+    },
+    {
+      "label": "路径含通配符",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme*",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "目标含通配符"
+    },
+    {
+      "label": "相对路径",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "既不是登记变量的子路径"
+    },
+    {
+      "label": "路径含 .. 段",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\..\\..\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "含空段"
+    },
+    {
+      "label": "target 首尾含空白",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": " %APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "首尾含空白"
+    },
+    {
+      "label": "路径中第二个变量替换",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\%USERNAME%",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "第二个变量替换"
+    },
+    {
+      "label": "target 33 段超上限（maxSegments=32）",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\s0\\s1\\s2\\s3\\s4\\s5\\s6\\s7\\s8\\s9\\s10\\s11\\s12\\s13\\s14\\s15\\s16\\s17\\s18\\s19\\s20\\s21\\s22\\s23\\s24\\s25\\s26\\s27\\s28\\s29\\s30\\s31\\s32",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "路径段数"
+    },
+    {
+      "label": "note 缺失",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "residue.note 缺失"
+    },
+    {
+      "label": "规则 id 含非法字符",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "acme editor/1",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "规则 id 缺失"
+    },
+    {
+      "label": "规则 id 重复",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          },
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "规则 id 重复"
+    },
+    {
+      "label": "residue 为空数组",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": []
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "residue 缺失"
+    },
+    {
+      "label": "rules 为空数组",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "rules 缺失"
+    },
+    {
+      "label": "prov 缺失",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "prov 缺失"
+    },
+    {
+      "label": "prov 条目含未知字段",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28",
+            "note": "x"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "prov 未知字段"
+    },
+    {
+      "label": "rulesVersion 非数字",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": "20260928",
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "rulesVersion 缺失"
+    },
+    {
+      "label": "reg_key 目标为 HKLM\\SOFTWARE",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKLM\\SOFTWARE",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "受保护容器"
+    },
+    {
+      "label": "reg_key 目标为 Microsoft 树下系统键",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "系统命名空间"
+    },
+    {
+      "label": "reg_key 目标带 ::值名",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor::Value",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "::值名"
+    },
+    {
+      "label": "reg_key 目标用不支持的 hive",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCR\\Acme",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "hive 只支持"
+    },
+    {
+      "label": "reg_key 目标含变量",
+      "ok": false,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "%APPDATA%\\Acme",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      },
+      "mustTrigger": "变量形态"
+    },
+    {
+      "label": "合法：HKLM 下产品键",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKLM\\SOFTWARE\\ESET",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "合法：Uninstall 下的产品键",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AcmeEditor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "合法：WOW6432Node 下产品键",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%APPDATA%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKLM\\SOFTWARE\\WOW6432Node\\Acme",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "合法：盘符绝对路径",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "C:\\Program Files\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    },
+    {
+      "label": "合法：32 位 ProgramFiles 变量",
+      "ok": true,
+      "pkg": {
+        "rulesVersion": 20260928,
+        "prov": [
+          {
+            "sourceClass": "builtin-knowledge",
+            "reviewedAt": "2026-09-28"
+          }
+        ],
+        "rules": [
+          {
+            "id": "fixture-acme",
+            "ver": 20260928,
+            "displayName": [
+              "Acme Editor"
+            ],
+            "publisher": [
+              "Acme Corp"
+            ],
+            "uninstallKey": [
+              "AcmeEditor"
+            ],
+            "residue": [
+              {
+                "kind": "folder",
+                "target": "%PROGRAMFILES(X86)%\\Acme\\Editor",
+                "note": "用户配置目录"
+              },
+              {
+                "kind": "file",
+                "target": "%LOCALAPPDATA%\\Acme\\editor.log",
+                "note": "运行日志"
+              },
+              {
+                "kind": "reg_key",
+                "target": "HKCU\\Software\\Acme\\Editor",
+                "note": "当前用户配置键"
+              }
+            ]
+          }
+        ],
+        "_sig": {
+          "alg": "ed25519",
+          "sig": ""
+        }
+      }
+    }
+  ]
+}

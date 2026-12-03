@@ -187,9 +187,7 @@ const REG_SCRIPT = /\breg(?:\.exe)?\s+(?:add|delete|import)\b/i;
 const DELETE_CALL = /\b(?:reg_restore_delete(?:_checked)?|reg_key_remove(?:_checked)?|RegDeleteValueW|RegDeleteKeyExW|RegDeleteTreeW)\s*\(/;
 const WRITE_CALL = /\b(?:reg_restore_write(?:_checked)?|reg_import_apply(?:_sections)?|restore_backup_values|RegSetValueExW|RegCreateKeyExW)\s*\(/;
 
-// 测试自有命名空间：`TrimProbe` / `Software\Trim...Probe` 等。只认两种「目标」：
-//   ① 路径串自身带自有标记（`Software\TrimRestoreProbe`）；
-//   ② 值名常量赋自有串（`const NAME = "TrimProbeToggleX"`）。
+// 测试自有命名空间：`TrimProbe` / `Software\Trim...Probe` 等。
 // 只在提示语里出现 `TrimProbe` 不算 —— 那可能是在给真实值名做文案。
 const OWN_NS = /Trim[A-Za-z0-9_]*Probe/i;
 const PATH_LIKE = /(?:HKEY_[A-Z_]+|HKLM|HKCU|HKCR|HKU|Software|SOFTWARE|SYSTEM)\\/;
@@ -202,14 +200,41 @@ function stringLits(lit) {
   return out;
 }
 
+/**
+ * 目标四分类（T1e-02）：字面量 / 自有模板 / 容器模板 / 其他。
+ * - 自有字面量：`Software\TrimProbeX`（无 `{`，带自有标记）；
+ * - 自有模板：带 `{` 且含 TrimProbe 自有标记（`Software\TrimProbe\{guid}`）；
+ * - 容器：启动项容器（Run / StartupApproved），值名另行核；
+ * - 变量模板：字面前缀只有 hive 头（`HKCU\{subkey}`）——键本体全由变量供给，
+ *   静态判不出真实键，交 created/original 等其它腿；
+ * - 真实模板目标：字面前缀带真实键段（`Software\Contoso\{app}\Run`）⇒ 不得借 `{` 洗白；
+ * - 真实字面量：非自有无 `{` 的键路径。
+ * 旧实现对**任意含 `{` 的路径**一律放行，真实模板目标借 `{` 洗白。
+ */
+function classifyTarget(s) {
+  if (isContainerPath(s)) return 'container';
+  if (OWN_NS.test(s)) return s.includes('{') ? 'own-template' : 'own-literal';
+  if (s.includes('{')) {
+    const prefix = s.slice(0, s.indexOf('{'))
+      .replace(/^(?:HKEY_[A-Z_]+|HKCU|HKLM|HKCR|HKU)\\/i, '');
+    return prefix.replace(/\\+$/, '').length > 0 ? 'other-template' : 'var-template';
+  }
+  return 'other';
+}
+
 function hasOwnTarget(lit) {
   for (const s of stringLits(lit)) {
     // 带空白的串多半是提示语；真实键路径/值名不含空白，不能让它充当自有目标。
-    if (OWN_NS.test(s) && PATH_LIKE.test(s) && !/\s/.test(s)) return true;
+    if (!PATH_LIKE.test(s) || /\s/.test(s)) continue;
+    const cls = classifyTarget(s);
+    if (cls === 'own-literal' || cls === 'own-template') return true;
   }
   const decl = /(?:\bconst\b|\bstatic\b|\blet\b)\s+[A-Za-z_][A-Za-z0-9_]*\s*(?::\s*[^=;]+)?=\s*r?"([^"]*)"/g;
   let m;
-  while ((m = decl.exec(lit))) if (OWN_NS.test(m[1]) && !/\s/.test(m[1])) return true;
+  while ((m = decl.exec(lit))) {
+    const cls = classifyTarget(m[1]);
+    if ((cls === 'own-literal' || cls === 'own-template') && !/\s/.test(m[1])) return true;
+  }
   return false;
 }
 
@@ -223,14 +248,21 @@ function isContainerPath(s) {
  * 自有命名空间放行：函数里必须真的出现自有目标，且所有路径字面量都是
  * 自有 / 启动项容器 / 带 `{变量}` 的模板；reg.exe `/v` 的字面值名同样不得越界。
  * 只写 `TrimProbe*` 值名（容器键是系统 Run / StartupApproved）属于自有名字，放行。
+ * T1e-02：目标四分类后，真实模板目标（带 `{` 的非自有非容器路径）不再借模板洗白。
  */
 function ownScratchOnly(t) {
   const lit = t.bodyLit;
   if (!hasOwnTarget(lit)) return false;
   for (const s of stringLits(lit)) {
     if (!PATH_LIKE.test(s)) continue;
-    if (OWN_NS.test(s) || isContainerPath(s) || s.includes('{')) continue;
-    return false;
+    // 只对**键路径形态**的字符串分类：.reg 文件内容（含 \r\n/[/]/=）、
+    // 提示语（含空格）、JSON id（含 |）不是键路径目标，不参与分类。
+    if (/\s/.test(s) || /[\[\]=|]/.test(s) || /[\r\n]/.test(s)) continue;
+    const cls = classifyTarget(s);
+    // T1e-02：真实模板目标（字面前缀带真实键段）与真实字面量不得借「模板」洗白；
+    // 变量模板（键段全由变量供给，如 `HKCU\{key}`）静态判不出真实键，不在此判红。
+    if (cls === 'other' || cls === 'other-template') return false;
+    continue;
   }
   for (const m of lit.matchAll(/"\/v"\s*,\s*"([^"]*)"/g)) {
     if (OWN_NS.test(m[1]) || m[1].includes('{')) continue;
@@ -239,6 +271,11 @@ function ownScratchOnly(t) {
   // 直接调 reg_restore_* 时，容器键上的值名若是非自有字面量 ⇒ 不算「只写自有名字」。
   // 这一条堵的是「同函数里既写自有 scratch、又顺手写真实 Run 值」的混写形态。
   if (hasNonOwnValueOnContainer(t)) return false;
+  // T1e-02：真实模板目标（带 `{` 的非自有非容器路径）上的真实值名同样混写判红。
+  // 语法形态只认**静态**模板：`format!(r"HKCU\{SUB}")`——键本体是自有常量。变量模板
+  // （`HKCU\{key}`，key 来自循环数组）无法静态判定键是否自有，键路径已由上文
+  // classifyTarget 分支放行/判红，值名这一腿不再单独判。
+  if (hasNonOwnValueOnTemplate(t)) return false;
   return true;
 }
 
@@ -307,6 +344,24 @@ function hasNonOwnValueOnContainer(t) {
     const sub = resolveArg(args[1], consts);
     const val = resolveArg(args[2], consts);
     if (sub.kind === 'lit' && isContainerPath(sub.value)
+      && val.kind === 'lit' && !OWN_NS.test(val.value) && !val.value.includes('{')) return true;
+  }
+  return false;
+}
+
+/** 真实模板目标（带 `{` 的非自有非容器路径）上的非自有值名 ⇒ 混写判红。 */
+function hasNonOwnValueOnTemplate(t) {
+  const consts = localConsts(t.bodyLit);
+  const re = /\breg_restore_(?:write|delete)(?:_checked)?\s*\(/g;
+  let m;
+  while ((m = re.exec(t.bodyCode))) {
+    const open = m.index + m[0].length - 1;
+    const end = matchParen(t.bodyCode, open);
+    const args = splitTopArgs(t.bodyLit.slice(open + 1, end - 1));
+    if (args.length < 3) continue;
+    const sub = resolveArg(args[1], consts);
+    const val = resolveArg(args[2], consts);
+    if (sub.kind === 'lit' && classifyTarget(sub.value) === 'other'
       && val.kind === 'lit' && !OWN_NS.test(val.value) && !val.value.includes('{')) return true;
   }
   return false;
@@ -536,6 +591,33 @@ fn h() {
     reg_restore_write(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", "ctfmon", REG_SZ, &[0u8, 0]);
 }`,
     want: 'red',
+  },
+  {
+    // T1e-02：旧实现对**任意含 `{` 的路径**放行，真实模板目标借模板洗白 —— 本条钉死。
+    label: 'i 真实模板目标（带 { 的非自有非容器路径）上的值名 ⇒ 必红（T1e-02）',
+    code: String.raw`#[ignore = "t"]
+fn i() {
+    const SUB: &str = r"Software\TrimProbeCtrl";
+    struct G;
+    impl Drop for G { fn drop(&mut self) { let _ = reg_key_remove(HKEY_CURRENT_USER, SUB, true); } }
+    let _g = G;
+    reg_restore_write(HKEY_CURRENT_USER, SUB, "v", REG_SZ, &[0u8, 0]);
+    reg_restore_write(HKEY_CURRENT_USER, r"Software\Contoso\{appid}\Run", "RealValue", REG_SZ, &[0u8, 0]);
+}`,
+    want: 'red',
+  },
+  {
+    // T1e-02 合法形态：TrimProbe 自有模板（`Software\TrimProbe\{guid}`）放行。
+    label: 'j TrimProbe 自有模板目标 ⇒ 放行（T1e-02 合法形态）',
+    code: String.raw`#[ignore = "t"]
+fn j() {
+    const SUB: &str = r"Software\TrimProbe\{run}";
+    struct G;
+    impl Drop for G { fn drop(&mut self) { let _ = reg_key_remove(HKEY_CURRENT_USER, SUB, true); } }
+    let _g = G;
+    reg_restore_write(HKEY_CURRENT_USER, SUB, "v", REG_SZ, &[0u8, 0]);
+}`,
+    want: 'ok:自有',
   },
 ];
 

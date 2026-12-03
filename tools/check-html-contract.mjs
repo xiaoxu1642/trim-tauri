@@ -109,10 +109,12 @@ check(
 );
 // ── 3a（P2-A/A-5）：spotlight ⇄ liquid-glass 的加载序，带**可判对象数下限** ──
 // 拆两条之前：spotlight 那一支与有对象的 ds 支共用一条 ✓，而它自己恒 0 对象 ——
-// 本仓 spotlight.js 只出现在 app.js 的 IDLE_SCRIPTS（首帧后注入），liquid-glass.js 才是
-// 静态 defer，「同一份 HTML 里两者都静态挂载」永不成立。0 对象的断言不是「通过」是「没测」，
-// 摘掉 spotlight 的按需入口这种回归不会留下任何信号。现在把可判对象算成
-// 「静态对 + 按需注入支」，掉到 0 即红。
+// 0 对象的断言不是「通过」是「没测」，摘掉 spotlight 的按需入口这种回归不会留下任何信号。
+// 判据意图：同一份 HTML 静态同挂时比较两者位置；按需注入支另按 IDLE_SCRIPTS 内的先后判。
+// T1d-03：旧注释写「同一份 HTML 里两者都静态挂载永不成立」，那是当时的形态，不是约束；
+// 现盘 models-window.html / process-manager-window.html 已有 2 对静态同挂。对象下限取自
+// 实际判据形态（静态对 + IDLE 成对 + 按需注入代理），具体数由 `node tools/check-html-contract.mjs`
+// 现算，不在这里写死存量数。
 //
 // T1d-M31：两类计数**分开印**——「静态可比对」才是真正的序判定对象（比较同一份
 // HTML 里两份静态挂载的位置）；「按需注入支」只是**存在性代理**（spotlight 在

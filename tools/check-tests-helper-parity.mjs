@@ -46,9 +46,16 @@ function stripComments(src) {
   return blankNonCode(src, 'rs', { keepStrings: true });
 }
 
+/** Rust helper 定义头：`pub` / `pub(crate)` / `pub async` / `pub(crate) async` 同口径。
+ * 解析端（PUB_HEAD）必须带 pub 前缀：宽松头会把 impl 块里的 `    fn drop(&mut self)`
+ * 收进真源名单，其它测试文件的合法 impl Drop 随即被误报为复制。 */
+const PUB_HEAD = 'pub(?:\\s*\\([^)]*\\))?\\s+(?:async\\s+)?fn\\s+';
+/** 审计端（DEF_HEAD）pub 可选：除上述形态外还要抓「裸 fn + helper 名」的复制形态。 */
+const DEF_HEAD = '(?:pub(?:\\s*\\([^)]*\\))?\\s+)?(?:async\\s+)?fn\\s+';
+
 /** 从 common/mod.rs 现解析 pub helper 名单（单一真源，不硬编码）。 */
 function parseHelpers(src) {
-  return [...src.matchAll(/^pub\s+fn\s+(\w+)/gm)].map((m) => m[1]);
+  return [...src.matchAll(new RegExp(`^${PUB_HEAD}(\\w+)`, 'gm'))].map((m) => m[1]);
 }
 
 /**
@@ -59,7 +66,7 @@ function parseHelpers(src) {
 function auditContent(content, helpers) {
   const problems = [];
   const code = blankNonCode(content, 'rs', { keepStrings: true });
-  const defRe = (name) => new RegExp(`\\b(?:pub\\s+)?(?:async\\s+)?fn\\s+${name}\\s*[(<]`);
+  const defRe = (name) => new RegExp(`\\b${DEF_HEAD}${name}\\s*[(<]`);
   for (const h of helpers) {
     if (defRe(h).test(code)) {
       problems.push(`本地重复定义 fn ${h}() —— 底座 helper 唯一真源在 tests/common/mod.rs，复制会各自漂移`);
@@ -68,7 +75,7 @@ function auditContent(content, helpers) {
   // 判「调用」前先把 helper 定义行剔掉：定义行本身匹配调用正则，不剔会让
   // 「抄了一份定义」的样本多报一条「未接真源」（判定器与样本口径不一致）。
   const codeNoDefs = code.replace(
-    new RegExp(`\\b(?:pub\\s+)?(?:async\\s+)?fn\\s+(?:${helpers.join('|')})\\s*[(<]`, 'g'),
+    new RegExp(`\\b${DEF_HEAD}(?:${helpers.join('|')})\\s*[(<]`, 'g'),
     'fn __dup_def__(',
   );
   const callsHelper = helpers.some((h) => new RegExp(`\\b${h}\\s*\\(`).test(codeNoDefs));
@@ -191,6 +198,11 @@ if (!existsSync(PATHS_RS)) {
     {
       label: 'pub async fn invoke() 变体同样算重复定义',
       content: 'pub async fn invoke() {}\n',
+      want: 1,
+    },
+    {
+      label: 'pub(crate) fn skip_and_record() 变体同样算重复定义',
+      content: 'pub(crate) fn skip_and_record() {}\n',
       want: 1,
     },
     {

@@ -27,6 +27,14 @@ export function gate(self) {
   const warn = (msg) => console.warn(`⚠ ${msg}`);
 
   /**
+   * T1a-05：唯一 control 输出入口 —— 门禁的运行时对照行走统一前缀 `control:`，
+   * 由 check-positive-controls 按结构识别（helper 调用 + 输出前缀），不再靠自然语言
+   * 「对照:」前缀猜控制行；改普通输出文案不会误判，删 control 调用仍判红。
+   * @param {string} msg 对照行正文
+   */
+  const control = (msg) => console.log(`control: ${msg}`);
+
+  /**
    * 缺失输入守卫：文件/目录存在返回 true；不存在打印显式 SKIP 声明并返回 false。
    * 典型用法：`if (!skipUnlessPresent(AGENTS, 'AGENTS.md（未跟踪）')) return;`
    *
@@ -72,5 +80,5 @@ export function gate(self) {
     return false;
   };
 
-  return { fail, ok, warn, skipUnlessPresent, finish, controlFailed, get failed() { return failed; } };
+  return { fail, ok, warn, control, skipUnlessPresent, finish, controlFailed, get failed() { return failed; } };
 }

@@ -285,11 +285,35 @@ fn strip_js_comments(src: &str) -> String {
     }
 
     #[test]
-    fn temp_script_rejects_write_while_running() {
+    fn temp_script_releases_write_handle_before_child_opens() {
         let src = include_str!("../../pwsh/mod.rs");
+        // 契约：写句柄必须在子进程打开脚本前释放，守卫不持有 File 字段。
+        // PS 5.1 以 `-File` 打开脚本时，若只写句柄仍占着共享位，子进程会报
+        // CommandNotFoundException（The process cannot access the file ... being used by
+        // another process）——旧契约断言「必须持有 File 句柄直到子进程结束」与该生产
+        // 约束直接冲突，且生产构造恒为写完即 drop，字段本身是死状态（R7-02，2026-12-03）。
+        // 只数代码行：测试自己的注释/字符串也会引用旧字段名（判红自证就写在注释里）。
+        let code: String = src
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let filefield = concat!("file: Option<", "std::fs::File>");
         assert!(
-            src.contains("pub struct TempScript {") && src.contains("file: Option<std::fs::File>"),
-            "TempScript 必须持有 File 句柄直到子进程结束"
+            !code.contains(filefield),
+            "TempScript 不得持有 File 句柄：生产恒写完即释放，持句柄会打断 PS 5.1 执行链"
+        );
+        assert!(
+            code.contains(concat!("pub struct TempScript {\n    path: PathBuf,\n", "}")),
+            "TempScript 只持路径（守卫唯一职责：离开作用域即删脚本）"
+        );
+        let seg_start = src.find("// 写完立即释放句柄").expect("释放句柄的说明注释不见了");
+        let ok_at = src
+            .find("return Ok(TempScript { path: candidate });")
+            .expect("守卫返回点不见了");
+        assert!(
+            seg_start < ok_at && src[seg_start..ok_at].contains("drop(f);"),
+            "写句柄必须在守卫返回（子进程接管脚本）之前释放"
         );
     }
 
@@ -3349,7 +3373,19 @@ let ov = include_str!("overview.rs");
             .find("if (hasSubitemPick(o)) {")
             .expect("找不到逐项选择入口条的判定");
         let tail = &js[pick_at..];
-        let end = tail.find("\n    }\n").expect("入口条区块没有闭合");
+        // CRLF 兼容：include_str! 拿到的 optimizer.js 在 Windows 是 \r\n，
+        // 裸 "\n    }\n" 永远不命中，靠缩进找闭合块必须容忍可选 \r（P2-B5 同类假绿）。
+        // 按行累加字节偏移，避免 +2 落进多字节 UTF-8 字符中间。
+        let mut end = None;
+        let mut offset = 0usize;
+        for line in tail.split_inclusive('\n') {
+            if line.trim_end_matches(['\r', '\n']) == "    }" {
+                end = Some(offset);
+                break;
+            }
+            offset += line.len();
+        }
+        let end = end.expect("入口条区块没有闭合");
         assert!(
             tail[..end].contains("catch (e)"),
             "逐项选择入口条没有 try/catch —— 它的 DOM 查询一旦拿到 null，\

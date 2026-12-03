@@ -178,7 +178,9 @@
   const PERMANENT_DELETE_NOTE = '常规清理项直接永久删除、不进入回收站，删后不可恢复；含注册表项的条目删除前自动导出 .reg 备份，永久删除的文件在 64MB/文件、256MB/批次上限内自动留副本。';
   const FILECLEAN_RECYCLE_NOTE = '文件清理项移入回收站，可从回收站还原。';
 
-  // P1 安装检测（detect）未命中的条目：扫描后从列表隐藏（重新扫描/换规则后自动恢复）
+  // P1 安装检测（detect）未命中的条目：扫描后从列表隐藏（重新扫描/换规则后自动恢复）。
+  // N1a-01：自动发现的候选目录与安装探测同口径（隐藏目录不参与），探测未命中即不展示，
+  // 避免「显示可清理、实际无目标、清理后复扫又出现」。
   const hiddenIds = new Set();
   function visibleItems(items) { return items.filter(i => !hiddenIds.has(i.id)); }
 

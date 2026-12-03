@@ -809,11 +809,26 @@ fn analyze_dir_deep(
     times: &mut [u64; TIME_BUCKETS],
     old: &mut BinaryHeap<std::cmp::Reverse<OldFile>>,
     beat: &ScanBeat,
-) -> (u64, u64, u64) {
+) -> (u64, u64, u64, bool) {
     let (mut total, mut dirs, mut files) = (0u64, 0u64, 0u64);
     let now = now_millis();
-    let mut stack: Vec<PathBuf> = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
+    // N1b-01：栈项带深度 —— 深度本来就在栈里（下一层 depth+1），旧实现却把栈
+    // 当成无深度语义的目录队列，等于「总量守恒」换来了栈深无上限。
+    let mut stack: Vec<(PathBuf, usize)> = vec![(dir.to_path_buf(), 0)];
+    let mut depth_truncated = false;
+    while let Some((d, depth)) = stack.pop() {
+        // v2/N1b-01：深度收口与 walk_level 同口径。达上限不再下钻，只留痕一次；
+        // 子树体积因此不计入总量，前端必须显式说明（depthTruncated）。
+        if depth >= MAX_WALK_DEPTH {
+            if !depth_truncated {
+                depth_truncated = true;
+                beat.warn(&format!(
+                    "analyze：目录深度达上限 {MAX_WALK_DEPTH}，更深层未计入体积（{}）",
+                    d.display()
+                ));
+            }
+            continue;
+        }
         let rd = match fs::read_dir(&d) {
             Ok(r) => r,
             Err(e) => {
@@ -840,7 +855,7 @@ fn analyze_dir_deep(
                 Ok(t) if t.is_symlink() => continue,
                 Ok(t) if t.is_dir() => {
                     dirs += 1;
-                    stack.push(ent.path());
+                    stack.push((ent.path(), depth + 1));
                 }
                 Ok(t) if t.is_file() => {
                     let meta = ent.metadata();
@@ -874,7 +889,7 @@ fn analyze_dir_deep(
         // 的既有判据），把「没反馈」换成「已枚举 N 个文件」在动。
         beat.beat(files - files_before);
     }
-    (total, dirs, files)
+    (total, dirs, files, depth_truncated)
 }
 
 /// 时间聚合的桶数（0..=4 按年龄，5 = 取不到 mtime）。
@@ -1011,18 +1026,18 @@ fn analyze_beating(paths: &[String], sink: &dyn Sink, beat: &ScanBeat) {
         // 共用同一计数器 ⇒ 三部分相加正好等于本次分析枚举到的文件总数（用例钉这一点）。
         beat.beat(top_files);
         // 每个子目录整树 du + 子树 ext / 时间聚合（rayon 并行，child_dir_sizes 同款通道）
-        let results: Vec<(PathBuf, u64, u64, u64, Vec<(String, u64)>, [u64; TIME_BUCKETS], Vec<OldFile>)> = subdirs
+        let results: Vec<(PathBuf, u64, u64, u64, Vec<(String, u64)>, [u64; TIME_BUCKETS], Vec<OldFile>, bool)> = subdirs
             .par_iter()
             .map(|d| {
                 let mut m: std::collections::HashMap<String, u64> = std::collections::HashMap::new();
                 let mut t = [0u64; TIME_BUCKETS];
                 let mut o: BinaryHeap<std::cmp::Reverse<OldFile>> = BinaryHeap::new();
-                let (sz, dc, fc) = analyze_dir_deep(d, &mut m, &mut t, &mut o, beat);
-                (d.clone(), sz, dc, fc, m.into_iter().collect(), t, o.into_iter().map(|std::cmp::Reverse(x)| x).collect())
+                let (sz, dc, fc, dtr) = analyze_dir_deep(d, &mut m, &mut t, &mut o, beat);
+                (d.clone(), sz, dc, fc, m.into_iter().collect(), t, o.into_iter().map(|std::cmp::Reverse(x)| x).collect(), dtr)
             })
             .collect();
         let (mut total, mut dir_count, mut file_count) = (top_total, subdirs.len() as u64, top_files);
-        for (_d, sz, dc, fc, m, t, o) in &results {
+        for (_d, sz, dc, fc, m, t, o, dtr) in &results {
             total += sz;
             dir_count += dc;
             file_count += fc;
@@ -1042,7 +1057,7 @@ fn analyze_beating(paths: &[String], sink: &dyn Sink, beat: &ScanBeat) {
         }
         let mut children: Vec<(PathBuf, u64)> = results
             .iter()
-            .map(|(d, sz, _, _, _, _, _)| (d.clone(), *sz))
+            .map(|(d, sz, _, _, _, _, _, _)| (d.clone(), *sz))
             .filter(|(_, sz)| *sz >= 1)
             .collect();
         children.sort_by(|a, b| b.1.cmp(&a.1));
@@ -1052,6 +1067,8 @@ fn analyze_beating(paths: &[String], sink: &dyn Sink, beat: &ScanBeat) {
             children.truncate(200);
             children_truncated = true;
         }
+        // N1b-01：任一子树达深度上限即置位（根层直属条目不受深度限制）。
+        let depth_truncated = results.iter().any(|(_d, _sz, _dc, _fc, _m, _t, _o, dtr)| *dtr);
         item(sink, "analyzer", &root, total, &[
             ("kind", "summary".to_string()),
             ("dirCount", dir_count.to_string()),
@@ -1060,6 +1077,7 @@ fn analyze_beating(paths: &[String], sink: &dyn Sink, beat: &ScanBeat) {
             ("childrenTruncated", if children_truncated { "true" } else { "false" }.to_string()),
             ("skippedReparse", REPARSE_SKIPS.since(reparse_base).to_string()), // v5-K02 批次2：本根 reparse 跳过量（只呈现；N1b-M02 读增量不清零）
             ("unreadableDirs", UNREADABLE_DIRS.since(unreadable_base).to_string()), // A1-M02：本根不可读目录数（只呈现）
+            ("depthTruncated", if depth_truncated { "true" } else { "false" }.to_string()), // N1b-01：深层目录未计入体积，前端须显式说明
         ]);
         for (cp, sz) in &children {
             item(sink, "analyzer", cp, *sz, &[("kind", "dir".to_string())]);

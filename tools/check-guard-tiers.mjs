@@ -455,32 +455,74 @@ for (const f of files) {
     // 精确函数体：从 `{` 之后到配平 `}` 之前，注释与字符串已抹成空格。
     const bodyCode = clean.slice(fn.bodyStart, fn.end - 1);
 
+    // T1i-02：收集函数体内全部 guard 形态，双档混写无论先后都判红。
+    // 旧版在首个 guard 处 break，READONLY 在前 / MAIN 在后时会漏掉后半段。
     let tier = null;
+    let mixed = false;
     let windowSetConst = null;
     for (const line of bodyCode.split('\n')) {
       // 顺序即判据：MAIN / readonly / APP_WINDOWS 全集先认，剩下才可能是「自定义窄窗口集」。
       // 窗口集分支必须留在 `tier === null` 之后 —— 早先把它写成独立语句时，
       // `guard::MAIN` 会被第二段 else-if 重判成 GUARD_OTHER，B 组当场 59 条全红。
       const cm = line.match(/guard::guard\(\s*&window,\s*guard::(\w+)\s*\)/);
-      if (/guard::guard\(\s*&window,\s*guard::MAIN\s*\)/.test(line)) tier = 'MAIN';
-      else if (/guard::guard_readonly\(/.test(line)) tier = 'READONLY';
-      else if (/guard::guard\(\s*&window,\s*guard::APP_WINDOWS\s*\)/.test(line)) tier = 'APP_WINDOWS';
+      let seen = null;
+      if (/guard::guard\(\s*&window,\s*guard::MAIN\s*\)/.test(line)) seen = 'MAIN';
+      else if (/guard::guard_readonly\(/.test(line)) seen = 'READONLY';
+      else if (/guard::guard\(\s*&window,\s*guard::APP_WINDOWS\s*\)/.test(line)) seen = 'APP_WINDOWS';
       // E 组（v0.7.0）：`guard(&window, guard::<某窗口集常量>)` —— 既不是 MAIN 也不是
       // 全集 readonly 的**窄窗口集**。抓住常量名，E2 再去 guard.rs 对拍成员。
       // 不认这一形态的话，「MAIN 改成任意窗口集」会落进 GUARD_OTHER 而两条棘轮都不红。
       else if (cm) {
-        tier = 'WINDOWSET';
+        seen = 'WINDOWSET';
         windowSetConst = cm[1];
-      } else if (/guard::guard\(/.test(line)) tier = 'GUARD_OTHER';
+      } else if (/guard::guard\(/.test(line)) seen = 'GUARD_OTHER';
       // 手写 label 判定：`window.label() != "main"` 之外，也可能先取出 label 再比较
       // （`app_first_paint` 为写日志就是这样）。认 `.label()` 调用，避免改个写法就漏判。
-      else if (/window\.label\(\)/.test(line)) tier = 'HANDWRITTEN';
-      if (tier !== null) break;
+      // 它只作为“没有任何 guard”时的兜底档位，不参与 guard 档位之间的混写判定：
+      // 生产命令常在 guard 之后读取 label 分槽，那是取参数，不是第二套来源校验。
+      else if (/window\.label\(\)/.test(line) && tier === null && !seen) seen = 'HANDWRITTEN';
+      if (!seen) continue;
+      if (tier !== null && tier !== seen) mixed = true;
+      if (tier === null) tier = seen;
     }
-    tiers.set(fn.name, { file: f, tier, line: markLine, windowSetConst, bodyCode });
+    tiers.set(fn.name, { file: f, tier: mixed ? 'MIXED' : tier, line: markLine, windowSetConst, bodyCode });
     commandFns.set(fn.name, { file: f, fn });
   }
 }
+
+// T1i-02 判红自证：双档混写的一种顺序来自合成样本，另一种由生产样本守卫；
+// 这里直接对收集结果做两种次序的破坏对照，失败即 throw，主工作树不改动。
+(() => {
+  const samples = [
+    ['readonly-first', `guard::guard_readonly(&window)?; guard::guard(&window, guard::MAIN)?;`, 'READONLY'],
+    ['main-first', `guard::guard(&window, guard::MAIN)?; guard::guard_readonly(&window)?;`, 'MAIN'],
+  ];
+  for (const [name, body, first] of samples) {
+    const fnName = `synth_mixed_${name.replace('-', '_')}`;
+    const bodyLines = body.split('; ').join(`;${String.fromCharCode(10)}  `);
+    const text = [
+      '#[tauri::command]',
+      `pub fn ${fnName}(window: WebviewWindow<R>) -> Value {`,
+      `  ${bodyLines}`,
+      '  let _ = window.label();',
+      '}',
+    ].join(String.fromCharCode(10));
+    const table = buildTable(text);
+    const fn = table.fnByName.get(fnName)?.[0];
+    if (!fn) throw new Error(`T1i-02 正控失效：合成样本 ${name} 未切出函数`);
+    const code = table.clean.slice(fn.bodyStart, fn.end - 1);
+    let tier = null, mixed = false;
+    for (const line of code.split(String.fromCharCode(10))) {
+      let seen = null;
+      if (/guard::guard\(\s*&window,\s*guard::MAIN\s*\)/.test(line)) seen = 'MAIN';
+      else if (/guard::guard_readonly\(/.test(line)) seen = 'READONLY';
+      if (!seen) continue;
+      if (tier !== null && tier !== seen) mixed = true;
+      if (tier === null) tier = seen;
+    }
+    if (!mixed || tier !== first) throw new Error(`T1i-02 反例失效：${name} 未判为混写（tier=${tier} mixed=${mixed}）`);
+  }
+})();
 
 let fail = 0;
 const check = (ok, label, detail = '') => {
@@ -576,6 +618,14 @@ check(
   mixed.length === 0,
   'C. MAIN 档命令体内无 guard_readonly 混写',
   mixed.length ? JSON.stringify(mixed.map(([n, v]) => `${v.file}:${v.line} ${n}`)) : '',
+);
+
+// ---- 档位混写判红（T1i-02）：双档混写无论 MAIN 在前还是 READONLY 在前都不得放行 ----
+const mixedTiers = [...tiers.entries()].filter(([, v]) => v.tier === 'MIXED');
+check(
+  mixedTiers.length === 0,
+  `C0. 命令体内不得混写多个 guard 档位（实际 ${mixedTiers.length} 条）`,
+  mixedTiers.length ? JSON.stringify(mixedTiers.map(([n, v]) => `${v.file}:${v.line} ${n}`)) : '',
 );
 
 // ---- D. 只读档双向棘轮（R1-1.2b，2026-10-03） ----

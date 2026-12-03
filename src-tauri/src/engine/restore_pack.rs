@@ -150,7 +150,17 @@ impl Pack {
             return Err(format!("批次号格式不合法（{reason}），未建包"));
         }
         let dir = write_root().join(batch_id);
-        std::fs::create_dir_all(&dir).map_err(|e| format!("创建还原包目录失败: {e}"))?;
+        // R6b-01：批次号只到毫秒，同毫秒两个调用者会撞目录。先用 create_dir_all 保证
+        // 数据根存在，再用 create_dir 独占建批次目录：已存在就保留原包并退出，
+        // 绝不覆盖/清空别人的 payload.zip 与 manifest。
+        std::fs::create_dir_all(write_root()).map_err(|e| format!("创建还原包目录失败: {e}"))?;
+        match std::fs::create_dir(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(format!("批次目录已存在，保留已有还原包，未写入: {}", dir.display()));
+            }
+            Err(e) => return Err(format!("创建还原包目录失败: {e}")),
+        }
         let file = match std::fs::File::create(dir.join(ZIP_NAME)) {
             Ok(f) => f,
             Err(e) => {
@@ -168,6 +178,34 @@ impl Pack {
             reg_copied: 0,
             finished: false,
         })
+    }
+
+    /// 同一批内目的地身份预检：重复路径、父子重叠、ZIP 文件键冲突一律在写字节前拦下。
+    /// `add_target` 先把整棵目录枚举出来再入包，失败时 `entries`/`zip` 不动，保证
+    /// 「入包成功 = 完整写入」，调用方据此决定该目标能不能删。
+    fn precheck_target(&self, path: &Path) -> Result<(), String> {
+        let orig = path.to_string_lossy().to_string();
+        let target_key = entry_path_key(&orig);
+        let is_dir = path.is_dir();
+        let file_key = if is_dir { None } else { Some(zip_key_of(&orig)) };
+        for e in &self.entries {
+            let k = entry_path_key(&e.orig_path);
+            if k == target_key
+                || (is_dir && k.starts_with(&format!("{target_key}\\")))
+                || (!is_dir && e.kind == "dir" && target_key.starts_with(&format!("{k}\\")))
+            {
+                return Err(format!(
+                    "备份目标与已入包项重叠或重复，未备份: {}",
+                    e.orig_path
+                ));
+            }
+            if let Some(fk) = &file_key {
+                if e.kind == "file" && &e.zip_key == fk {
+                    return Err(format!("备份目标 ZIP 文件键与已入包项冲突，未备份: {}", e.orig_path));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// 把一个文件读进 zip 并返回其映射条目（单趟：边读边算 sha256 边写，不整文件进内存）
@@ -226,6 +264,7 @@ impl Pack {
     /// 备份一个删除目标：文件直接入包；目录先落一条 dir 记录再递归入包内文件。
     /// 任一步失败即 `Err` —— 调用方据此**不删该目标**，与注册表「备份失败不删」同口径。
     pub fn add_target(&mut self, path: &Path) -> Result<usize, String> {
+        self.precheck_target(path)?;
         let meta = std::fs::symlink_metadata(path).map_err(|e| format!("读取目标信息失败: {e}"))?;
         if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
             return Err("目标是 reparse point/联接，为避免写到目录外，未备份".to_string());
@@ -276,6 +315,57 @@ impl Pack {
             }
         }
         Ok(added)
+    }
+
+    /// R6b-01 调用点编排用：删除前一次性预检整组目标，返回**可安全入包**的子集。
+    ///
+    /// 逐目标各自 precheck 只能证明「不与已入包项冲突」，证明不了「组与组之间不重叠」
+    /// （A 是 B 的父目录时，两个 add_target 各自通过，写进包后清单里两条目的地同键）。
+    /// 这里先按目的地重叠关系分组：组内任一成员与另一成员重叠 ⇒ 整组都不入包，
+    /// 调用方把整组记 skip、组内目标不进入删除列表。
+    ///
+    /// 只读不写：返回的子集按调用顺序排列，调用方继续逐个 `add_target`。
+    /// R6b-01 调用点编排用：删除前**整组**预检，组内任一对重叠即整组拒绝。
+    ///
+    /// 逐目标各自 `precheck_target` 只能证明「不与已入包项冲突」，证明不了「组与组之间
+    /// 不重叠」——A 是 B 的父目录时两个 `add_target` 各自通过，写进包后清单里两条目的地
+    /// 同键。这里先把整批目标两两对拍，再对本批历史条目对拍；任一重叠即 `Err`，
+    /// 调用方把整组目标记 skip、组内所有目标都不进入删除列表（「无法确认完整性时该批路径不删」）。
+    ///
+    /// 只读不写；返回顺序不敏感（判定失败即整组拒绝）。
+    pub fn precheck_group(&self, targets: &[&Path]) -> Result<(), String> {
+        let mut items: Vec<(String, bool, &Path)> = Vec::with_capacity(targets.len());
+        for t in targets {
+            let orig = t.to_string_lossy().to_string();
+            items.push((entry_path_key(&orig), t.is_dir(), *t));
+        }
+        // 与本批已入包历史对拍（等同 precheck_target 的口径）
+        for (_, _, t) in &items {
+            self.precheck_target(t)?;
+        }
+        for a in 0..items.len() {
+            for b in (a + 1)..items.len() {
+                let (ref ka, da, _) = items[a];
+                let (ref kb, db, _) = items[b];
+                let overlap = if da {
+                    // A 是目录：B 同键或在其内
+                    ka == kb || kb.starts_with(&format!("{ka}\\"))
+                } else if db {
+                    // B 是目录、A 是文件：A 在 B 内
+                    ka.starts_with(&format!("{kb}\\"))
+                } else {
+                    ka == kb
+                };
+                if overlap {
+                    return Err(format!(
+                        "本批备份目标相互重叠（{} 与 {}），整组未入包",
+                        targets[a].to_string_lossy(),
+                        targets[b].to_string_lossy()
+                    ));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// 把本批已写好的 .reg 备份复制进 `registry/`（副本，不是还原入口）
@@ -340,6 +430,71 @@ fn render_manifest(entries: &[Entry]) -> String {
     s
 }
 
+/// 目的地比较键：直接委托 `paths::path_key`，与删除侧共用例外与词法口径。
+/// 原路径仍留在 `Entry.orig_path` 供安全复核与实际写入，不拿比较键落盘。
+fn entry_path_key(path: &str) -> String {
+    paths::path_key(path)
+}
+
+/// 完全相同的历史目录占位行可合为一条；字段不全相同（大小/摘要/键不同）说明
+/// 清单被改写过或由不同版本拼出，没有无歧义的合并口径 ⇒ 整包拒绝。
+/// 只在解析阶段按 `(路径键, 类型)` 归并 `dir`；`file` 绝不合并。
+fn merge_legacy_dir_duplicates(entries: Vec<Entry>) -> Result<Vec<Entry>, String> {
+    let mut out: Vec<Entry> = Vec::with_capacity(entries.len());
+    let mut dir_pos: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for e in entries {
+        if e.kind != "dir" {
+            out.push(e);
+            continue;
+        }
+        let key = entry_path_key(&e.orig_path);
+        if let Some(&pos) = dir_pos.get(&key) {
+            if out[pos] != e {
+                return Err(format!(
+                    "manifest 目录占位行冲突，无法无歧义合并: {}",
+                    e.orig_path
+                ));
+            }
+            continue;
+        }
+        dir_pos.insert(key, out.len());
+        out.push(e);
+    }
+    Ok(out)
+}
+
+/// 清单身份校验的单一入口：填空必须走这里。
+///
+/// 两种身份各自独立判红：目的地按 `paths::path_key` 唯一（大小写/分隔符/verbatim 写法
+/// 归一后相同即冲突，父目录与子项也算同一目的地），ZIP 键只对 `file` 唯一（`dir`
+/// 共用 `-` 占位是历史 v1 约定）。历史完全相同的目录重复行由
+/// [`merge_legacy_dir_duplicates`] 合并，不把合法旧包判成损坏。
+/// 错误串点名两类身份，`list()` 据此标损坏、`restore()` 在写盘前 return Err。
+pub fn validate_manifest_identity(entries: &[Entry]) -> Result<(), String> {
+    let mut dest: std::collections::HashMap<String, &Entry> = std::collections::HashMap::new();
+    let mut zip_files: std::collections::HashMap<&str, &Entry> = std::collections::HashMap::new();
+    for e in entries {
+        let key = entry_path_key(&e.orig_path);
+        if let Some(prev) = dest.get(&key) {
+            return Err(format!(
+                "清单目的地重复（{} 与 {} 指向同一路径），清单已损坏",
+                prev.orig_path, e.orig_path
+            ));
+        }
+        dest.insert(key, e);
+        if e.kind == "file" {
+            let prev = zip_files.insert(&e.zip_key, e);
+            if let Some(prev) = prev {
+                return Err(format!(
+                    "清单 ZIP 文件键重复（{} 与 {} 共用键 {}），清单已损坏",
+                    prev.orig_path, e.orig_path, e.zip_key
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// 解析 manifest。表头版本不认识 ⇒ 整包拒绝（宁可不还原，也不按猜的字段还原）。
 ///
 /// R6b-M06：`kind` 必须是 `file`/`dir` 之一，字节数不得超过写侧的 `MAX_FILE_BYTES`，
@@ -388,7 +543,10 @@ pub fn parse_manifest(text: &str) -> Result<Vec<Entry>, String> {
     if out.is_empty() {
         return Err("manifest 没有任何条目".to_string());
     }
-    Ok(out)
+    // R6b-01：历史完全相同目录占位合并后再走唯一身份闸，列表/还原共享这一段结果。
+    let merged = merge_legacy_dir_duplicates(out)?;
+    validate_manifest_identity(&merged)?;
+    Ok(merged)
 }
 
 /// 条目路径准入。还原是**往磁盘写任意内容**，判据刻意比删除侧更严：
@@ -849,6 +1007,9 @@ fn prune(root: &Path) {
         .filter(|e| e.path().is_dir())
         .map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| !n.starts_with('.'))
+        // R6b-01：没有 manifest 的批次可能是「已删目标唯一副本」的未完成包，
+        // 裁剪不得把它当垃圾清掉；正在本次执行中的包也靠这个条件豁免。
+        .filter(|n| root.join(n).join(MANIFEST_NAME).is_file())
         .collect();
     // R6b-L22：旧写法 `dirs.sort()` 按**文件名字典序**挑「最旧」——批次目录名形态
     // 多样（`drop-empty-<ms>` / `drop-kept-<stamp>` / ISO 批次号），字典序 ≠ 时间序
@@ -943,6 +1104,96 @@ pub fn total_bytes() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// R6b-01：两种身份各自独立判红。负对照必须能识别「只做了 ZIP 键判重」
+    /// 或「只做了目的地判重」的半截实现。
+    #[test]
+    fn manifest_identity_rejects_distinct_collisions() {
+        let file = |k: &str, p: &str| format!("{k}\tfile\t1\ta\t{p}");
+        let dir = |p: &str| format!("-\tdir\t0\t\t{p}");
+
+        // 目的地重复：不同 ZIP 键但路径大小写/分隔符归一后相同 ⇒ 目的地判据必须红
+        let dup_dest = format!(
+            "trim-restore-pack\t1\n{}\n{}\n",
+            file("aaaabbbbccccdddd", r"C:\App\A.txt"),
+            file("ddddeeeeffff0000", r"c:/app/a.TXT")
+        );
+        let err = parse_manifest(&dup_dest).expect_err("重复目的地必须整包拒绝");
+        assert!(err.contains("目的地重复"), "应命中目的地判据，实得: {err}");
+
+        // ZIP 键重复：不同目的地但文件键一致 ⇒ ZIP 键判据必须红
+        let dup_key = format!(
+            "trim-restore-pack\t1\n{}\n{}\n",
+            file("aaaabbbbccccdddd", r"C:\App\a.txt"),
+            file("aaaabbbbccccdddd", r"C:\App\b.txt")
+        );
+        let err = parse_manifest(&dup_key).expect_err("重复 ZIP 文件键必须整包拒绝");
+        assert!(err.contains("ZIP 文件键重复"), "应命中文件键判据，实得: {err}");
+
+        // 文件/目录同一目的地：两种判据都不覆盖键，只能靠身份交叉判据拦
+        let cross = format!(
+            "trim-restore-pack\t1\n{}\n{}\n",
+            dir(r"C:\App\target"),
+            file("aaaabbbbccccdddd", r"C:\App\target")
+        );
+        let err = parse_manifest(&cross).expect_err("文件目录同目的地必须整包拒绝");
+        assert!(err.contains("目的地重复"), "应命中身份交叉判据，实得: {err}");
+    }
+
+    /// R6b-01：历史 v1 包合法做法是每层目录一条 `-` 占位，完全相同可合并一次；
+    /// 字段不同的同路径目录行说明清单被改写过，没有无歧义合并口径，必须拒绝。
+    #[test]
+    fn manifest_merges_identical_legacy_dir_placeholders() {
+        let body = format!(
+            "trim-restore-pack\t1\n-\tdir\t0\t\tC:\\root\n-\tdir\t0\t\tC:\\root\n-\tdir\t0\t\tC:\\root\\sub\nk\tfile\t1\ta\tC:\\root\\a.txt\n"
+        );
+        let entries = parse_manifest(&body).expect("完全相同的旧目录占位应合并");
+        assert_eq!(entries.len(), 3, "两条重复根占位合为一条 + sub + file");
+        assert_eq!(entries.iter().filter(|e| e.kind == "dir").count(), 2);
+        assert_eq!(entries.iter().filter(|e| e.kind == "file").count(), 1);
+
+        let conflict = format!(
+            "trim-restore-pack\t1\n-\tdir\t0\t\tC:\\root\n-\tdir\t0\tchanged\tC:\\root\n"
+        );
+        let err = parse_manifest(&conflict).expect_err("同路径不同字段的目录行不得静默合并");
+        assert!(
+            err.contains("无法无歧义合并"),
+            "应点名目录冲突无法合并，实得: {err}"
+        );
+    }
+
+    /// R6b-01：同毫秒批次由 begin 独占建目录，已存在包必须原样保留并退出。
+    /// 判红自证：把 create_dir 改回 create_dir_all ⇒ 第二条断言红。
+    #[test]
+    fn begin_never_overwrites_existing_batch() {
+        let batch = format!("dup-batch-{}", crate::engine::now_ms());
+        let dir = paths::backup_write_dir(SUB).join(&batch);
+        let _ = std::fs::remove_dir_all(&dir);
+        struct G(PathBuf);
+        impl Drop for G {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let _g = G(dir.clone());
+        std::fs::create_dir_all(write_root()).expect("前置条件：数据根应存在");
+        std::fs::create_dir(&dir).expect("前置条件：目录已存在");
+        std::fs::write(dir.join(MANIFEST_NAME), "existing-marker").expect("放一个哨兵文件");
+
+        let err = match Pack::begin(&batch) {
+            Ok(_) => panic!("同名批次必须拒绝"),
+            Err(e) => e,
+        };
+        assert!(
+            err.contains("批次目录已存在") && err.contains("保留已有还原包"),
+            "拒绝理由必须说明保留现有包，实得: {err}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join(MANIFEST_NAME)).ok().as_deref(),
+            Some("existing-marker"),
+            "已存在包不得被覆盖"
+        );
+    }
 
     #[test]
     fn manifest_round_trip_preserves_entries() {
@@ -1434,9 +1685,15 @@ mod tests {
             .expect("manifest 里必须有 file 条目")
             .to_string();
         let p: Vec<&str> = first_file.splitn(5, '\t').collect();
+        // R6b-01：文件键仍是 p[0]，但必须**替换**原行而不是追加——同一 ZIP 键两条
+        // file 行会被新的身份闸正确判为损坏；本用例只验证父链放行，不保留原路径。
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|l| *l != first_file)
+            .collect();
         std::fs::write(
             &mpath,
-            format!("{}\n{}\tfile\t{}\t{}\t{}\n", text.trim_end(), p[0], p[2], p[3], fresh.display()),
+            format!("{}\n{}\tfile\t{}\t{}\t{}\n", kept.join("\n"), p[0], p[2], p[3], fresh.display()),
         )
         .expect("改写 manifest");
 
@@ -1521,9 +1778,11 @@ mod tests {
             .expect("manifest 里必须有 file 条目")
             .to_string();
         let p: Vec<&str> = first_file.splitn(5, '\t').collect();
+        // R6b-01：替换而不是追加——同键两条 file 行会被身份闸正确判为损坏
+        let kept: Vec<&str> = text.lines().filter(|l| *l != first_file).collect();
         std::fs::write(
             &mpath,
-            format!("{}\n{}\tfile\t{}\t{}\t{}\n", text.trim_end(), p[0], p[2], p[3], ghost),
+            format!("{}\n{}\tfile\t{}\t{}\t{}\n", kept.join("\n"), p[0], p[2], p[3], ghost),
         )
         .expect("改写 manifest");
 

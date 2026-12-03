@@ -419,10 +419,12 @@ function scanElementRefs(code, helpers) {
   return refs;
 }
 
-/**
- * `?.` 可选链**调用**（`window.api?.settings?.getPrefs?.()` / `window.ds?.bindCheckboxKeys?.()`
+/** 脚本里的 `?.` 可选链**调用**（`window.api?.settings?.getPrefs?.()` / `window.ds?.bindCheckboxKeys?.()`
  * 一类，任务书里的 `window.x?.init?.()` 同形）。只认 window 根：脚本自有局部对象
  * （`trap?.release()`）归脚本自己管，不在本门禁射程。
+ *
+ * T1h-M03：`const api = window.api;` 这类 window 全局别名由 judgeWiring 判红（禁止该形态），
+ * 与 judgeWiring 的裸全局规则同源，避免别名绕过 `?.` 调用扫描。
  */
 function scanOptionalCalls(code) {
   const out = [];
@@ -453,6 +455,15 @@ function judgeWiring(page, htmlText, code) {
   for (const m of code.matchAll(new RegExp(`(?:^|[^\\w$.])(?:${BARE_GLOBAL_OBJECTS.join('|')})\\.`, 'gm'))) {
     const line = lineAt(code, m.index);
     v.push(`第 ${line} 行出现裸全局引用 ${m[0].trim()}；改回 window.X 或同步扩展桩`);
+  }
+  // T1h-M03：window 全局别名（`const api = window.api; const d = window.ds;` 等）会让
+  // `api?.settings.getPrefs?.()` 的链根不再是 window，scanOptionalCalls 完全看不见。
+  // 与上面的裸全局规则一致：禁止别名形态，必须直接写 window.X。
+  // 注意 `= window.modal.create(...)` 不是别名（window.modal 后跟 `.create`）：
+  // 用负向前查排除 `window.X.` 的链式访问，只钉 `const x = window.X` 直接赋值。
+  for (const m of code.matchAll(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*window\.([A-Za-z_$][\w$]*)\b(?!\s*\.)/g)) {
+    const line = lineAt(code, m.index);
+    v.push(`第 ${line} 行出现 window 全局别名 ${m[1]} = window.${m[2]}；别名会让 ?. 调用扫描失明，禁止该形态，直接写 window.${m[2]}`);
   }
   return v;
 }
@@ -1079,7 +1090,9 @@ check(
       label: 'C4 首屏少发调用：residue 的 init 不再 scanAll() ⇒ 断言 3b 必须判红',
       red: true,
       run: async () => {
-        const script2 = rt.script.replace('    scanAll();\n  });', '  });');
+        // 兼容 CRLF：residue-window.js 是 CRLF 行尾，硬编码 '\n' 的替换不命中，
+        // 合成样本退化成原文件 ⇒ 断言 3b 看不到少发调用（假绿）。
+        const script2 = rt.script.replace(/\r?\n    scanAll\(\);(\r?\n  \}\);)/, '$1');
         const r2 = await runInit(residue, { htmlText: rt.html, scriptText: script2 });
         return judgeInit(residue, r2).missing;
       },

@@ -181,7 +181,9 @@
         syncValue(next);
       });
       // F5-M03：拖拽会话全局单例（见 activeResize 声明处）
+      // F5-03：主键启动拖拽；主键释放、失焦和窗口外松开都走同一收尾。
       rz.addEventListener('mousedown', e => {
+        if (e.button !== 0) return;
         e.preventDefault();
         e.stopPropagation();
         const th = rz.closest('.xtable-th');
@@ -205,25 +207,36 @@
           syncValue(pendingW);
           pendingW = 0;
         };
+        // F5-03：会话身份用于丢弃失焦后迟到的 mouseup，避免误收别人的拖拽。
+        const session = {};
         const onMove = ev => {
+          // mousemove 的 button 恒为 -1（无按钮变化），主键是否仍按下只能看 buttons 位掩码
+          if (activeResize !== session || !(ev.buttons & 1)) { teardown(); return; }
           pendingW = Math.max(RESIZE_MIN_WIDTH, Math.round(startW + ev.clientX - startX));
           if (!raf) raf = requestAnimationFrame(flush);
         };
         const teardown = () => {
+          if (activeResize !== session) return;
+          activeResize = null;
           // 收尾必须落最后一次读数：mouseup 与最后一个 mousemove 同帧时，被取消的 rAF 里还压着宽度
           if (raf) cancelAnimationFrame(raf);
           raf = 0;
           flush();
           document.removeEventListener('mousemove', onMove);
           document.removeEventListener('mouseup', onUp);
+          window.removeEventListener('blur', teardown);
           document.body.classList.remove('xtable-resizing');
-          activeResize = null;
         };
-        const onUp = () => teardown();
-        activeResize = { teardown };
+        const onUp = ev => {
+          if (activeResize !== session || (ev && ev.button !== 0)) return;
+          teardown();
+        };
+        session.teardown = teardown;
+        activeResize = session;
         document.body.classList.add('xtable-resizing');
         document.addEventListener('mousemove', onMove);
         document.addEventListener('mouseup', onUp);
+        window.addEventListener('blur', teardown);
       });
     });
   }

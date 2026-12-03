@@ -1839,6 +1839,50 @@ fn units_eq_ignore_ascii_case(a: &[u16], b: &[u16]) -> bool {
     })
 }
 
+/// R5f-01：Classes 值的三态读。
+///
+/// `Ok(None)` = 确证缺失；`Ok(Some(list))` = 可解析 `REG_MULTI_SZ`；`Err(msg)` =
+/// 读取失败 / 类型错误 / 畸形 MULTI_SZ。不能像 `reg_read_value_typed` 那样把
+/// 三者折成 `None`——那会把「访问拒绝读不到」当「初始缺失」，禁用方向直接报已达成。
+unsafe fn shellnew_classes_read(hive: HKEY, subkey: &str) -> Result<Option<Vec<Vec<u16>>>, String> {
+    let sk = to_wide(subkey);
+    let mut hk = HKEY::default();
+    let opened = RegOpenKeyExW(hive, PCWSTR(sk.as_ptr()), Some(0), KEY_READ, &mut hk);
+    if opened.is_err() {
+        // 键缺失（2/3）按幂等「值缺失」处理，其余（含访问拒绝）如实报错
+        return if opened.0 == 2 || opened.0 == 3 {
+            Ok(None)
+        } else {
+            Err(format!("读取 Classes 失败（win32 {}）", opened.0))
+        };
+    }
+    let nm = to_wide("Classes");
+    let mut ty = REG_VALUE_TYPE::default();
+    let mut size = 0u32;
+    let q1 = RegQueryValueExW(hk, PCWSTR(nm.as_ptr()), None, Some(&mut ty), None, Some(&mut size));
+    if q1.is_err() {
+        let _ = RegCloseKey(hk);
+        return if q1.0 == 2 { Ok(None) } else { Err(format!("读取 Classes 失败（win32 {}）", q1.0)) };
+    }
+    if ty != REG_MULTI_SZ {
+        let _ = RegCloseKey(hk);
+        return Err("Classes 值类型异常，已拒绝改写".into());
+    }
+    if size > MAX_REG_VALUE_BYTES {
+        let _ = RegCloseKey(hk);
+        return Err("Classes 值读取失败（长度超限）".into());
+    }
+    let mut buf = vec![0u8; size as usize];
+    let q2 = RegQueryValueExW(hk, PCWSTR(nm.as_ptr()), None, Some(&mut ty), Some(buf.as_mut_ptr()), Some(&mut size));
+    let _ = RegCloseKey(hk);
+    if q2.is_err() {
+        return Err(format!("读取 Classes 失败（win32 {}）", q2.0));
+    }
+    buf.truncate(size as usize);
+    let units = multi_sz_units(&buf).ok_or("Classes 值不是合法 MULTI_SZ，已拒绝改写")?;
+    Ok(Some(units))
+}
+
 /// 元素列表 → MULTI_SZ 字节；保留空元素和每个元素的原始 UTF-16 码元。
 fn multi_sz_bytes(elements: &[Vec<u16>]) -> Vec<u8> {
     let mut bytes = Vec::new();
@@ -2000,18 +2044,8 @@ unsafe fn toggle_cm_item(
         let cls_wide = to_wide_checked(&cls).map_err(|_| "类名包含 NUL 或控制字符")?;
         let cls_units = &cls_wide[..cls_wide.len().saturating_sub(1)];
         let sk = to_wide_checked(&subkey).map_err(|_| "注册表子键包含 NUL 或控制字符")?;
-        let mut hk = HKEY::default();
-        if RegOpenKeyExW(hive, PCWSTR(sk.as_ptr()), Some(0), KEY_READ, &mut hk).is_err() {
-            return Err("注册表路径不存在".into());
-        }
-        // 读当前 Classes
-        let mut cur: Vec<Vec<u16>> = Vec::new();
-        if let Some((ty, buf)) = reg_read_value_typed(hive, &subkey, "Classes") {
-            if ty == REG_MULTI_SZ {
-                cur = multi_sz_units(&buf).ok_or("Classes 值不是合法 MULTI_SZ，已拒绝改写")?;
-            }
-        }
-        let _ = RegCloseKey(hk);
+        // R5f-01：写前三态读——确证缺失 / 可解析 MULTI_SZ / 读取或类型异常（直接报错）
+        let cur = shellnew_classes_read(hive, &subkey)?.unwrap_or_default();
         let has = cur.iter().any(|c| units_eq_ignore_ascii_case(c, cls_units));
         if want_enabled && has {
             return Ok(json!({"status": "ok", "message": "已处于启用状态"}));
@@ -2035,17 +2069,38 @@ unsafe fn toggle_cm_item(
         }
         if new_list.is_empty() {
             let nm = to_wide("Classes");
-            let _ = RegDeleteValueW(hk2, PCWSTR(nm.as_ptr()));
-        } else {
-            let bytes = multi_sz_bytes(&new_list);
-            let nm = to_wide("Classes");
-            // R5a-L03：失败早退必须先关 hk2——键句柄泄漏到进程退出，N3 抓不到早退未关
-            if RegSetValueExW(hk2, PCWSTR(nm.as_ptr()), Some(0), REG_MULTI_SZ, Some(&bytes)).is_err() {
-                let _ = RegCloseKey(hk2);
-                return Err("写 Classes 失败".into());
+            let r = RegDeleteValueW(hk2, PCWSTR(nm.as_ptr()));
+            let _ = RegCloseKey(hk2);
+            // R5f-01：删值返回码此前被 `let _ =` 丢弃——删除被拒时照样回「已禁用」。
+            // 只把「值缺失」当幂等成功（ERROR_FILE_NOT_FOUND=2），其余错误（含访问拒绝）
+            // 直接回报；句柄已在上面关闭，不再有泄漏面。
+            if r.is_ok() || r.0 == 2 {
+                // R5f-01：最后一项删完时回读确认值确实缺失（写成功不等于删除生效）
+                match shellnew_classes_read(hive, &subkey)? {
+                    Some(_) => return Err("Classes 回读仍存在，切换未生效".into()),
+                    None => return Ok(json!({"status": "ok", "message": "已禁用"})),
+                }
             }
+            return Err(format!("删除 Classes 失败（win32 错误 {}，可能需要管理员权限）", r.0));
+        }
+        let bytes = multi_sz_bytes(&new_list);
+        let nm = to_wide("Classes");
+        // R5a-L03：失败早退必须先关 hk2——键句柄泄漏到进程退出，N3 抓不到早退未关
+        if RegSetValueExW(hk2, PCWSTR(nm.as_ptr()), Some(0), REG_MULTI_SZ, Some(&bytes)).is_err() {
+            let _ = RegCloseKey(hk2);
+            return Err("写 Classes 失败".into());
         }
         let _ = RegCloseKey(hk2);
+        // R5f-01：写后回读（与 openwith/shell 两臂同口径）——写成功不等于内容正确，
+        // 回读比较**完整预期列表**，保证未改变其他项。
+        let actual = shellnew_classes_read(hive, &subkey)?
+            .ok_or("回读 Classes 失败（值缺失）")?;
+        let expected: Vec<&Vec<u16>> = new_list.iter().collect();
+        if actual.len() != expected.len()
+            || actual.iter().zip(expected.iter()).any(|(a, e)| !units_eq_ignore_ascii_case(a, e))
+        {
+            return Err("Classes 回读与预期不一致，切换未生效".into());
+        }
         return Ok(json!({"status": "ok", "message": if want_enabled { "已启用" } else { "已禁用" }}));
     }
 
@@ -2936,5 +2991,216 @@ mod shellnew_units_tests {
     fn shellnew_class_rejects_nul_and_control_chars() {
         assert!(to_wide_checked("a\0b").is_err());
         assert!(to_wide_checked("a\u{1}").is_err());
+    }
+}
+
+/// R5f-01 判红面：删值返回码、回读缺失确认与保留项完整性。
+///
+/// 生产判定走真实注册表（HKCU 下本域形状键），共享同一把测试锁保证串行；
+/// 每用例自建自清键，不触碰生产数据。判红自证：把删除臂退回 `let _ = RegDeleteValueW`
+/// （丢弃返回值）或去掉写后回读 ⇒ 对应断言红。
+#[cfg(test)]
+mod r5f_shellnew_readback_tests {
+    use super::*;
+
+    fn test_lock() -> std::sync::MutexGuard<'static, ()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// 生产形状键：HKCU\software\classes\<唯一类>\shellnew —— 容器闸的
+    /// `classes.ends_with("\\shellnew")` 放行形态（R5a-K02 精确判据），
+    /// 每用例用唯一类隔离，互不碰撞。
+    fn make_key(sub: &str) -> String {
+        format!("HKEY_CURRENT_USER\\software\\classes\\{sub}\\shellnew")
+    }
+
+    fn write_classes(target: &str, items: &[&str]) {
+        // N11：测试辅助写点同样要过容器准入闸（保证测试不越出本域形状）
+        assert!(cm_registry_container_ok(target), "测试键必须落在本域容器内");
+        let (hive, subkey) = parse_reg_path(target).expect("测试键必须可解析");
+        // multi_sz_bytes 的元素必须是不带结尾 NUL 的码元（它自己补分隔），
+        // to_wide 带结尾 NUL，这里剥掉；否则双 NUL 被生产的严格解析判非法。
+        let units: Vec<Vec<u16>> = items.iter().map(|s| {
+            let mut w = to_wide(s);
+            if w.last() == Some(&0) { w.pop(); }
+            w
+        }).collect();
+        let bytes = multi_sz_bytes(&units);
+        unsafe {
+            let sk = to_wide(&subkey);
+            let mut hk = HKEY::default();
+            // 测试键每次唯一，先建再写（RegOpenKeyExW 对不存在的键返回 2）。
+            let mut disp = REG_CREATED_NEW_KEY;
+            let created = RegCreateKeyExW(
+                hive, PCWSTR(sk.as_ptr()), None, PCWSTR::default(),
+                REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut hk, Some(&mut disp),
+            );
+            assert!(created.is_ok(), "测试键必须可创建：{:?}", created.0);
+            let set = RegSetValueExW(hk, PCWSTR(to_wide("Classes").as_ptr()), Some(0), REG_MULTI_SZ, Some(&bytes));
+            assert!(set.is_ok(), "测试键必须可写值：{:?}", set.0);
+            let _ = RegCloseKey(hk);
+        }
+    }
+
+    /// 只建键不写 Classes（供“值缺失但键存在”的写入方向用例）。
+    fn ensure_key(target: &str) {
+        // N11：与 write_classes 同口径——测试写点也过容器准入闸。
+        assert!(cm_registry_container_ok(target), "测试键必须落在本域容器内");
+        let (hive, subkey) = parse_reg_path(target).expect("测试键必须可解析");
+        let sk = to_wide(&subkey);
+        let mut hk = HKEY::default();
+        let mut disp = REG_CREATED_NEW_KEY;
+        let r = unsafe {
+            RegCreateKeyExW(hive, PCWSTR(sk.as_ptr()), None, PCWSTR::default(),
+                REG_OPTION_NON_VOLATILE, KEY_WRITE, None, &mut hk, Some(&mut disp))
+        };
+        assert!(r.is_ok(), "测试键必须可创建：{:?}", r.0);
+        unsafe { let _ = RegCloseKey(hk); }
+    }
+
+    fn read_classes(target: &str) -> Option<Vec<String>> {
+        let (hive, subkey) = parse_reg_path(target).expect("测试键必须可解析");
+        let Some((ty, buf)) = (unsafe { reg_read_value_typed(hive, &subkey, "Classes") }) else {
+            return None;
+        };
+        if ty != REG_MULTI_SZ { return None; }
+        Some(multi_sz_units(&buf).unwrap_or_default()
+            .into_iter()
+            .map(|u| String::from_utf16_lossy(&u))
+            .collect())
+    }
+
+    /// 删键（递归）：复用 registry 的带因删除，2/3 幂等成功。
+    fn rmdir(target: &str) -> Result<(), u32> {
+        let (hive, subkey) = parse_reg_path(target).expect("测试键必须可解析");
+        reg_key_remove_checked(hive, &subkey, true)
+    }
+
+    fn mk_item(target: &str, cls: &str, enabled: bool) -> Value {
+        json!({
+            "name": "测试项", "source": "shellnew", "id": "t",
+            "regPath": target, "nativeRegPath": target, "enabled": enabled,
+            "target": cls, "blockedBy": "", "clsid": "",
+        })
+    }
+
+    /// 初始缺失：禁用方向记已达成（ok），启用方向必须走写入路径。
+    /// 判红自证：把 `!want_enabled && !has` 的短路删掉 ⇒ 禁用方向也会去写注册表，红。
+    #[test]
+    fn r5f初始缺失禁用方向记已达成() {
+        let _g = test_lock();
+        let target = make_key("r5f-missing");
+        let _ = rmdir(&target); // 清掉前次失败可能留下的畸形 Classes，确保初始缺失
+        // 不写 Classes：初始缺失形态
+        let item = mk_item(&target, "NewClass", false);
+        let res = unsafe { toggle_cm_item(&item, "shellnew", &target, &target, false, "t", "测试项") };
+        assert_eq!(
+            res.expect("初始缺失 + 禁用方向应回 ok").get("status").and_then(|v| v.as_str()),
+            Some("ok"),
+            "初始缺失只在禁用方向记已达成"
+        );
+        // 同形态换启用方向：必须走写入路径（Classes 从无到有）。
+        // 生产臂写值前 `RegOpenKeyExW` 要键已在（禁用臂短路不会建键），先建空壳。
+        ensure_key(&target);
+        let item_en = mk_item(&target, "NewClass", true);
+        let res = unsafe { toggle_cm_item(&item_en, "shellnew", &target, &target, true, "t", "测试项") };
+        assert_eq!(
+            res.expect("启用应回 ok").get("status").and_then(|v| v.as_str()),
+            Some("ok")
+        );
+        assert_eq!(
+            read_classes(&target).as_deref(),
+            Some(&["NewClass".to_string()][..]),
+            "启用方向必须实际写入"
+        );
+        let _ = rmdir(&target);
+    }
+
+    /// 静态钉：删除臂不得再丢弃 `RegDeleteValueW` 的返回码（`let _ =` 形态即红）。
+    /// 真实删拒绝（访问拒绝）无法在单测注入——HKCU 下测试账号可写，删拒绝只有
+    /// HKLM 提权场景才可达，如实标「未真机验证」；本钉保证代码形态不回退。
+    /// 判红自证：把删除臂改回 `let _ = RegDeleteValueW(...)` ⇒ 本用例红。
+    #[test]
+    fn r5f删除臂不得丢弃返回码() {
+        let src = include_str!("contextmenu.rs");
+        let arm = src.find("if new_list.is_empty()").expect("删除臂必须存在");
+        let seg = &src[arm..arm + 900];
+        assert!(
+            !seg.contains("let _ = RegDeleteValueW"),
+            "删除臂不得丢弃 RegDeleteValueW 返回码"
+        );
+        assert!(
+            seg.contains("RegDeleteValueW(hk2"),
+            "删除臂必须检查删除返回码"
+        );
+    }
+
+    /// 写后回读：删除最后一项后 Classes 必须确实缺失。
+    /// 判红自证：去掉删除臂的写后回读 ⇒ 删除被策略拦下时本用例仍回 Ok，红。
+    #[test]
+    fn r5f最后一项删完回读确认缺失() {
+        let _g = test_lock();
+        let target = make_key("r5f-last");
+        write_classes(&target, &["OnlyOne"]); // 仅一项：删掉它后 Classes 值应被删除
+        let item = json!({
+            "name": "测试项", "source": "shellnew", "id": "t",
+            "regPath": target, "nativeRegPath": target, "enabled": false,
+            "target": "OnlyOne", "blockedBy": "", "clsid": "",
+        });
+        let res = unsafe { toggle_cm_item(&item, "shellnew", &target, &target, false, "t", "测试项") };
+        assert_eq!(
+            res.expect("最后一项删完应回 ok").get("status").and_then(|v| v.as_str()),
+            Some("ok"),
+            "删除臂必须回读确认值缺失"
+        );
+        assert!(
+            read_classes(&target).is_none(),
+            "Classes 必须确实不存在，实得：{:?}",
+            read_classes(&target)
+        );
+        let _ = rmdir(&target);
+    }
+
+    /// 保留项完整性：删一项后回读必须仍是完整预期列表（未改变其他项）。
+    /// 判红自证：回读比较只查目标项是否消失（不比完整列表）⇒ 列表被别的写入者改动时漏报，红。
+    #[test]
+    fn r5f删除后回读比较完整预期列表() {
+        let _g = test_lock();
+        let target = make_key("r5f-keep");
+        write_classes(&target, &["KeepA", "TargetB", "KeepC"]);
+        let item = mk_item(&target, "TargetB", false);
+        let res = unsafe { toggle_cm_item(&item, "shellnew", &target, &target, false, "t", "测试项") };
+        assert_eq!(
+            res.expect("删一项应回 ok").get("status").and_then(|v| v.as_str()),
+            Some("ok")
+        );
+        assert_eq!(
+            read_classes(&target).as_deref(),
+            Some(&["KeepA".to_string(), "KeepC".to_string()][..]),
+            "回读必须等于完整预期列表"
+        );
+        let _ = rmdir(&target);
+    }
+
+    /// 成功启用：写入目标后回读必须包含新项且保留原项。
+    /// 判红自证：去掉写后回读或比较 ⇒ 写入被策略拦下时仍回 Ok，红。
+    #[test]
+    fn r5f成功启用回读含新项保留原项() {
+        let _g = test_lock();
+        let target = make_key("r5f-enable");
+        write_classes(&target, &["KeepA"]);
+        let item = mk_item(&target, "NewClass", true);
+        let res = unsafe { toggle_cm_item(&item, "shellnew", &target, &target, true, "t", "测试项") };
+        assert_eq!(
+            res.expect("启用应回 ok").get("status").and_then(|v| v.as_str()),
+            Some("ok")
+        );
+        assert_eq!(
+            read_classes(&target).as_deref(),
+            Some(&["KeepA".to_string(), "NewClass".to_string()][..]),
+            "回读必须等于预期完整列表"
+        );
+        let _ = rmdir(&target);
     }
 }

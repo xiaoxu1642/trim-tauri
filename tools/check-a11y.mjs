@@ -93,11 +93,15 @@ function titleViolations(text, isJs) {
   const out = [];
   // 属性形态一定是 `title="…"` / `title='…'`（无空格）；带空格的 `title = ''` 是
   // 解构默认值/普通赋值，不当属性处理（避免误伤 `{ title = '' }` 参数写法）。
-  for (const m of text.matchAll(/\btitle=["']/g)) out.push('title 属性');
+  // T1d-01：属性左边界必须是完整属性名 —— `\b` 在 `-` 后成立，`data-title=` /
+  // `aria-title=` 会被误报成原生 title；改用「前一个字符不是词字符/连字符」的负向后顾。
+  for (const m of text.matchAll(/(?<![\w-])title=["']/g)) out.push('title 属性');
   if (isJs) {
     for (const m of text.matchAll(/(\w[\w.]*)\.title\s*=/g)) {
       if (m[1] !== 'document') out.push(`${m[1]}.title 赋值`);
     }
+    // T1d-01：原生 title 的另一条写入路径 —— setAttribute('title', …)。
+    for (const m of text.matchAll(/\.setAttribute\(\s*['"]title['"]\s*,/g)) out.push("setAttribute('title') 写入");
   }
   return out;
 }
@@ -160,8 +164,6 @@ function windowAppViolations(text) {
 const NAME_GENERIC_CLASSES = new Set([
   'field-input', 'syspanel-pf-input', 'syspanel-pwr-input', 'input-style', 'startup-check',
 ]);
-// 上限固定在收紧当日条数（30）；每修复一条应同步下调，禁止借「换一条」维持总数。
-const NAME_DEBT_CAP = 30;
 const NAME_TRANSITION = [
   ['src/index.html#lockQueryPath', '「查询路径」是兄弟 span 文本，未与输入框关联'],
   ['src/index.html#startupDefendToggle', '开关 label 内无文字，标题「防恢复自动删除」是兄弟 div'],
@@ -194,7 +196,36 @@ const NAME_TRANSITION = [
   ['src/scripts/syspanel.js#input[data-field=initialMb]', '表格列头「初始 (MB)」未与单元格输入框关联'],
   ['src/scripts/syspanel.js#input[data-field=maxMb]', '表格列头「最大 (MB)」未与单元格输入框关联'],
 ];
-const NAME_TRANSITION_MAP = new Map(NAME_TRANSITION);
+// T1d-02：不再留手抄余量（30）—— 上限 = 收紧当日的冻结键集合本身（29 键现算值）。
+// 登记集合与真仓命中集合双向对拍（见 nameDebtViolations）：新增未审违例、已修复/改名的
+// 陈旧条目、同一键重复登记，三者都判红；每修复一条同步删条目，冻结值随表长自动收紧。
+const NAME_DEBT_CAP = NAME_TRANSITION.length;
+
+// T1d-02：可访问名过渡表纯判定器（真仓扫描与内置对照共用同一实现）。
+// ① 同一 key 不得登记两次；② 命中而未登记 = 新增未审违例；③ 登记而零命中 =
+// 已修复或选择器改名（必须删条目）；④ 同 key 命中多条无法逐条核销。
+function nameDebtViolations(registered, violations) {
+  const out = [];
+  const keys = new Set();
+  for (const [key] of registered) {
+    if (keys.has(key)) out.push(`过渡表键重复：${key}（只减不增且键必须唯一）`);
+    keys.add(key);
+  }
+  const hit = new Set();
+  for (const v of violations) {
+    if (hit.has(v.key)) out.push(`同键命中多条：${v.key}（无法逐条核销）`);
+    hit.add(v.key);
+    if (!keys.has(v.key)) {
+      out.push(`${v.key}：${v.why}（新增违例必须修产品代码；过渡表只减不增）`);
+    }
+  }
+  for (const key of keys) {
+    if (!hit.has(key)) {
+      out.push(`过渡表条目 ${key} 已不再命中（违例已修复或选择器改名）⇒ 从 NAME_TRANSITION 删除该条（只减不增）`);
+    }
+  }
+  return out;
+}
 
 function stripMarkupComments(text, isJs) {
   if (!isJs) return text.replace(/<!--[\s\S]*?-->/g, ' ');
@@ -615,10 +646,14 @@ console.log('=== 可达性门禁（勾选框三属性 / aria-live 宿主 / data-
   check(ariaLiveViolations(goodLive).length === 0, '对照②b：带 aria-live 的宿主必须放行');
 
   const badTitle = '<div title="旧提示"></div>';
+  const badTitleData = '<div data-title="旧提示"></div>';
+  const badTitleSetAttr = "el.setAttribute('title', '旧提示');";
   const badTitleJs = "el.title = '旧提示';";
   const goodTitleJs = "document.title = '窗口标题'; el.setAttribute('data-tip', '新提示');";
   check(titleViolations(badTitle, false).length === 1, '对照③a：title 属性样本必须判红');
+  check(titleViolations(badTitleData, false).length === 0, '对照③d：data-title 不是原生 title（属性名边界），必须放行');
   check(titleViolations(badTitleJs, true).length === 1, '对照③b：元素 .title 赋值样本必须判红');
+  check(titleViolations(badTitleSetAttr, true).length === 1, "对照③e：setAttribute('title') 写入样本必须判红");
   check(titleViolations(goodTitleJs, true).length === 0, '对照③c：document.title 与 data-tip 样本必须放行');
 
   const badRmNoBody = '@media (prefers-reduced-motion: reduce) {\n  body > *:not(#splash) { animation-duration: 0.01ms !important; }\n}\n';
@@ -671,6 +706,15 @@ console.log('=== 可达性门禁（勾选框三属性 / aria-live 宿主 / data-
   check(analyzeAccessibleNames(nameLabelledby, 'sample.html', false).violations.length === 0, '对照⑩g：aria-labelledby 必须放行');
   check(analyzeAccessibleNames(roleEmpty, 'sample.html', false).violations.length === 1, '对照⑩h：无名字的 role=button 必须判红');
   check(analyzeAccessibleNames(roleText, 'sample.html', false).violations.length === 0, '对照⑩i：元素内文本命名 role=button 必须放行');
+
+  // T1d-02 过渡表双向对拍对照：新增未登记 / 陈旧登记 / 键重复 必判红；命中集 = 登记集 放行。
+  const debtBase = [['src/a.html#x', '理由']];
+  const debtViolation = (key) => ({ key, why: '无名字' });
+  check(nameDebtViolations(debtBase, [debtViolation('src/a.html#x')]).length === 0, '对照⑩j：命中集 = 登记集必须放行');
+  check(nameDebtViolations(debtBase, [debtViolation('src/a.html#new')]).some((v) => v.includes('src/a.html#new')), '对照⑩k：新增未登记违例必须判红');
+  check(nameDebtViolations([['src/a.html#x', '理由'], ['src/a.html#y', '理由']], [debtViolation('src/a.html#x')]).some((v) => v.includes('src/a.html#y')), '对照⑩l：登记而零命中（陈旧条目）必须判红');
+  check(nameDebtViolations([['src/a.html#x', '理由'], ['src/a.html#x', '理由2']], [debtViolation('src/a.html#x')]).some((v) => v.includes('键重复')), '对照⑩m：登记键重复必须判红');
+  check(nameDebtViolations(debtBase, [debtViolation('src/a.html#x'), debtViolation('src/a.html#x')]).some((v) => v.includes('命中多条')), '对照⑩n：同键命中多条必须判红');
 
   // ⑪ 焦点：逐面可见 / 焦点陷阱 / 关闭归还，各配判红与放行样本。
   check(!focusVisibleFor('', '.btn').visible, '对照⑪a1：没有任何焦点规则的样本必须判红');
@@ -824,28 +868,11 @@ function frozenRmConstants(code) {
   if (controls < 40) g.fail(`⑩ 表单控件只扫到 ${controls} 个（< 40）⇒ 扫描面疑似失明`);
   if (named < 20) g.fail(`⑩ 可访问名只认出 ${named} 个（< 20）⇒ 判据疑似失明`);
   if (roleButtons < 8) g.fail(`⑩ role=button 只扫到 ${roleButtons} 个（< 8）⇒ 扫描面疑似失明`);
-  const seen = new Set();
-  let duplicate = false;
-  for (const v of violations) {
-    if (seen.has(v.key)) {
-      duplicate = true;
-      g.fail(`⑩ 过渡表键不唯一：${v.key} 命中多条，无法逐条核销`);
-    }
-    seen.add(v.key);
-    if (!NAME_TRANSITION_MAP.has(v.key)) {
-      g.fail(`⑩ ${v.key}：${v.why}（新增违例必须修产品代码；过渡表只减不增）`);
-    }
-  }
-  for (const [key] of NAME_TRANSITION) {
-    if (!seen.has(key)) {
-      g.fail(`⑩ 过渡表条目 ${key} 已不再命中（违例已修复或选择器改名）⇒ 从 NAME_TRANSITION 删除该条（只减不增）`);
-    }
-  }
-  if (NAME_TRANSITION.length > NAME_DEBT_CAP) {
-    g.fail(`⑩ 过渡表 ${NAME_TRANSITION.length} 条 > 上限 ${NAME_DEBT_CAP}（只减不增）`);
-  }
-  if (g.failed === before && !duplicate) {
-    g.ok(`⑩ 可访问名：表单控件 ${controls} 个（已命名 ${named}）+ role=button ${roleButtons} 个（已命名 ${roleNamed}）；过渡表 ${NAME_TRANSITION.length}/${NAME_DEBT_CAP} 条，当前命中 ${violations.length} 条`);
+  // T1d-02：过渡表与真仓命中双向对拍（判定器 nameDebtViolations 与内置对照共用同一实现）。
+  const nameDebtBad = nameDebtViolations(NAME_TRANSITION, violations);
+  for (const msg of nameDebtBad) g.fail(`⑩ ${msg}`);
+  if (g.failed === before) {
+    g.ok(`⑩ 可访问名：表单控件 ${controls} 个（已命名 ${named}）+ role=button ${roleButtons} 个（已命名 ${roleNamed}）；过渡表 ${NAME_TRANSITION.length} 条全部命中且登记唯一（命中集 = 登记集，新增/陈旧/重复皆判红）`);
   }
 }
 

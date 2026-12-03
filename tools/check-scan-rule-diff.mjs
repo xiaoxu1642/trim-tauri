@@ -226,7 +226,9 @@ check(
  */
 const EXPECTED_UNTRACED = [
   ['scan.rs', 'stack.push(fp)', 'dir_size：只要真目录，防跨卷联接点重复计入'],
-  ['scan.rs', 'dirs += 1;\n                    stack.push', 'analyze_dir_deep：只要真目录'],
+  // N1b-01：analyze_dir_deep 栈项改为 (路径, 深度)，push 形态随之变化。
+  // needle 不跨行（scan.rs 是 CRLF，跨行字面量会假红），只钉这一行的稳定前缀。
+  ['scan.rs', 'stack.push((ent.path(), depth + 1))', 'analyze_dir_deep：只要真目录（栈项带深度）'],
   ['scan.rs', 'ft.is_dir() && !is_reparse(&ent)', 'expand_tasks：只要真目录'],
   ['scan.rs', 'if rec && !is_reparse(&ent)', 'topk_in：非递归档或非真目录不下钻'],
   ['scan.rs', '|| is_reparse(&ent)', 'empty 根下候选筛选：reparse 不作候选'],

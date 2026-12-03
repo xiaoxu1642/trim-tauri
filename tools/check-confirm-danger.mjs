@@ -34,7 +34,7 @@ import { join, relative } from 'node:path';
 
 import { REPO_ROOT } from './ps-origin.mjs';
 import { walkFiles } from './lib/fs-walk.mjs';
-import { blankNonCode } from './lib/src-scan.mjs';
+import { blankNonCode, splitFunctions, skipBraces } from './lib/src-scan.mjs';
 
 const dir = join(REPO_ROOT, 'src', 'scripts');
 // T1a-L04：递归（scripts 子目录里的 JS 也纳入确认框判据）。
@@ -106,24 +106,37 @@ const RE_AWAIT_APP_CONFIRM = /\bawait\s+window\s*\.\s*app\s*\??\.\s*confirm(?:Da
 // 其它历史调用点仍按原判据（不在本次范围，避免把 30+ 处存量一次拖红）。
 const RE_AWAIT_APP_CONFIRM_OPTIONAL = /\bawait\s+window\s*\.\s*app\s*\??\.\s*confirm(?:Danger|Warning)?\s*\?\.\s*\(/g;
 /**
- * 返回「不在 try 内」的命中下标。判定＝命中之前最近的 `try {` 与命中之间没有 catch 闭合，
- * 且命中之后能找到同一个 try 的 `} catch`。源码级近似（不做括号配对），对本仓写法足够；
- * 要精确必须上 AST —— 那会把这条门禁变成解析器工程，收益不成比例。
- *
- * T1a-L03：`try {` / `} catch` 的搜索改在**剥注释与字符串**之后的文本上做（等长抹除，
- * 偏移与原文一一对应）。旧实现直接搜原文：`try {` 只出现在行注释里时会被当成真 try，
- * 把「不在 try 内」误判成 inside —— 一条说明文字就能翻转 try 归属。
+ * T1a-01：await 必须落在同一函数的 try/catch 内。
+ * 先用 splitFunctions 截断调用所在函数；赋值箭头不在该提取器覆盖内时，回退到调用上方
+ * 最近的函数头并按花括号配平。随后只在所属函数段里取 await 之前的最后一对 try/catch，
+ * 跨函数 try 无法给本函数兜底。字符串与注释已由 blankNonCode 等长抹除。
  */
+function enclosingFunctionRange(clean, idx) {
+  const fn = splitFunctions(clean, 'js').find((f) => idx >= f.start && idx < f.end);
+  if (fn) return [fn.start, fn.end];
+  if (!/\basync\b|\bfunction\b/.test(clean.slice(0, idx))) return [0, clean.length];
+  const head = /\b(?:async\s+)?(?:function\s*[A-Za-z0-9_$]*|[A-Za-z0-9_$]+\s*:\s*async|[A-Za-z0-9_$]+\s*=\s*async)[^=]*=>\s*\{/g;
+  let found = -1;
+  let m;
+  while ((m = head.exec(clean.slice(0, idx))) !== null) found = m.index + m[0].length - 1;
+  if (found < 0) return [-1, -1];
+  const before = clean.lastIndexOf('\n', found) + 1;
+  if (clean.slice(before, found + 1).includes('//')) return [-1, -1];
+  return [found, skipBraces(clean, found)];
+}
 function confirmOutsideTry(text, clean = blankNonCode(text, 'js', { keepStrings: true }), optionalChain = false) {
   const out = [];
   const re = optionalChain ? RE_AWAIT_APP_CONFIRM_OPTIONAL : RE_AWAIT_APP_CONFIRM;
   for (const m of text.matchAll(re)) {
-    const t = clean.lastIndexOf('try {', m.index);
+    const [fnStart, fnEnd] = enclosingFunctionRange(clean, m.index);
     let inside = false;
-    if (t >= 0) {
-      const between = clean.slice(t, m.index);
-      const after = clean.slice(m.index);
-      inside = !/\}\s*catch\b/.test(between) && /\}\s*catch\b/.test(after);
+    if (fnEnd > m.index) {
+      const t = clean.lastIndexOf('try {', m.index);
+      if (t >= fnStart) {
+        const cb = clean.slice(t, m.index).match(/\}\s*catch\b/g);
+        const ca = clean.slice(m.index, fnEnd).match(/\}\s*catch\b/g);
+        inside = !cb && !!ca;
+      }
     }
     if (!inside) out.push(m.index);
   }
@@ -195,7 +208,7 @@ for (const f of files) {
   const b = hardcodedCredViolations(POSITIVE_CONTROLS.bad).length;
   const g2 = hardcodedCredViolations(POSITIVE_CONTROLS.good).length;
   if (b !== 1 || g2 !== 0) {
-    console.error(`✗ 正向对照失败：字面量样本命中 ${b}（应 1）/ 合规样本命中 ${g2}（应 0）`);
+    check(b === 1 && g2 === 0, `正向对照失败：字面量样本命中 ${b}（应 1）/ 合规样本命中 ${g2}（应 0）`);
     process.exit(1);
   }
   // P0-5：原生框兜底判定器 —— 违规样本必须命中、合规样本必须放行
@@ -215,12 +228,18 @@ for (const f of files) {
     good: "try {\n  const ok = await window.app.confirm('x', 'y');\n  if (!ok) return;\n} catch (e) {\n  return;\n}",
     // T1a-L03：`try {` 只出现在行注释里不得被当成真 try（旧实现整条误判 inside）
     commentTry: "// try { 这里只是说明写法\nconst ok = await window.app.confirm('x', 'y');\n} catch (e) { return; }",
+    // T1a-01：跨函数的 try/catch 不能给另一个函数兜底
+    crossFn: "try {\n  helper();\n} catch (e) {\n  return;\n}\nasync function other() {\n  const ok = await window.app.confirm('x', 'y');\n}",
+    // T1a-01：赋值箭头同样要按函数边界截断
+    arrowGood: "const run = async () => {\n  try {\n    const ok = await window.app.confirm('x', 'y');\n  } catch (e) { return; }\n};",
   };
   const tb = confirmOutsideTry(TRY_CONTROLS.bad).length;
   const tg = confirmOutsideTry(TRY_CONTROLS.good).length;
   const tc = confirmOutsideTry(TRY_CONTROLS.commentTry).length;
-  if (tb !== 1 || tg !== 0 || tc !== 1) {
-    console.error(`✗ 正向对照失败：确认件 try 归属样本命中 ${tb}（应 1）/ 合规样本命中 ${tg}（应 0）/ 注释 try 命中 ${tc}（应 1）`);
+  const tf = confirmOutsideTry(TRY_CONTROLS.crossFn).length;
+  const ta = confirmOutsideTry(TRY_CONTROLS.arrowGood).length;
+  if (tb !== 1 || tg !== 0 || tc !== 1 || tf !== 1 || ta !== 0) {
+    console.error(`✗ 正向对照失败：确认件 try 归属样本命中 ${tb}（应 1）/ 合规 ${tg}（应 0）/ 注释 try ${tc}（应 1）/ 跨函数 ${tf}（应 1）/ 箭头合规 ${ta}（应 0）`);
     process.exit(1);
   }
   // T1a-L03：行注释判定器 —— 字符串里的 `//` 不得把真实调用洗成注释；真注释仍要跳过
@@ -342,12 +361,23 @@ const DANGER_BUTTON_EXCEPTIONS = [
   },
 ];
 {
-  // 找 `confirmDanger(` 调用点，取其**第三个位置参数**（title, message, okText）。
+  // T1a-03：模板字面量只接受无插值的完整字面量；带插值、拼接或不可静态确定的第三实参
+  // 都进入显式登记，不能 continue 静默放行。
+  function thirdArgViolation(arg) {
+    const raw = String(arg).trim();
+    if (!raw) return '第三实参为空';
+    let lit;
+    if ((lit = /^(['"])([\s\S]*?)\1$/.exec(raw))) return { text: lit[2] };
+    if ((lit = /^`([\s\S]*?)`$/.exec(raw))) {
+      if (lit[1].includes('${')) return '第三实参模板字面量带插值';
+      return { text: lit[1] };
+    }
+    return '第三实参不是可静态确定的单字符串字面量';
+  }
   // 解析按括号深度走：title/message 里的逗号、括号、字符串都不能提前截断。
   function thirdArgOfDangerCall(text, callIdx) {
     let i = callIdx;
     let depth = 0;
-    let argStart = -1;
     let argIndex = 0;
     let q = null;
     for (; i < text.length; i++) {
@@ -360,7 +390,7 @@ const DANGER_BUTTON_EXCEPTIONS = [
       if (c === '"' || c === "'" || c === '`') { q = c; continue; }
       if (c === '(' || c === '[' || c === '{') {
         depth++;
-        if (depth === 1 && c === '(') { argStart = i + 1; argIndex = 0; }
+        if (depth === 1 && c === '(') argIndex = 0;
         continue;
       }
       if (c === ')' || c === ']' || c === '}') {
@@ -401,18 +431,29 @@ const DANGER_BUTTON_EXCEPTIONS = [
 
   const RE_DANGER_CALL = /\bconfirmDanger\s*(?:\?\.)?\s*\(/g;
   const badButtons = [];
+  const undeterminedButtons = [];
   let dangerCalls = 0;
+  let undeterminedCalls = 0;
   for (const f of files) {
     const text = readFileSync(join(dir, f), 'utf8');
     const clean = stripBlockComments(text);
     for (const m of text.matchAll(RE_DANGER_CALL)) {
       if (inLineComment(text, m.index)) continue;
+      const prefix = text.slice(Math.max(0, m.index - 24), m.index);
+      if (/\bfunction\s+$/.test(prefix) || /\breturn\s+$/.test(prefix)) continue; // 定义与归一兜底里的自递归不是调用点
       const arg = thirdArgOfDangerCall(clean, m.index);
-      if (arg === null) continue; // 形态异常（不是位置参数形态）——不在本组判据面
+      if (arg === null) {
+        undeterminedCalls++;
+        undeterminedButtons.push(`${f}: 无法定位第三实参（形态异常，禁止静默放行）`);
+        continue;
+      }
       dangerCalls++;
-      const literal = arg.match(/^(['"])([\s\S]*?)\1$/);
-      if (!literal) continue; // 非常量文案（变量传入）——不在本组判据面
-      const btn = literal[2];
+      const violation = thirdArgViolation(arg);
+      if (typeof violation !== 'object') {
+        undeterminedButtons.push(`${f}: ${violation}（实参 ${arg.slice(0, 80)}）`);
+        continue;
+      }
+      const btn = violation.text;
       if (btn === DANGER_BUTTON_TEXT) continue;
       const excused = DANGER_BUTTON_EXCEPTIONS.some(
         (e) => e.file === f && e.text === btn,
@@ -421,28 +462,38 @@ const DANGER_BUTTON_EXCEPTIONS = [
       badButtons.push(`${f}: 高危确认按钮文案「${btn}」应为「${DANGER_BUTTON_TEXT}」（动作名请放正文）`);
     }
   }
-  if (badButtons.length) {
+  if (badButtons.length || undeterminedButtons.length) {
     for (const b of badButtons) console.error(`✗ ${b}`);
-    console.error(`✗ C-06 高危确认按钮文案回归：${badButtons.length} 处`);
+    for (const b of undeterminedButtons) console.error(`✗ ${b}`);
+    console.error(`✗ C-06 高危确认按钮文案回归：${badButtons.length} 处不符 / ${undeterminedButtons.length} 处不可静态确定`);
     process.exit(1);
   }
-  // 判红自证：旧文案「确认清理」必须被判红，新文案放行。
+  // 判红自证：旧文案、带插值模板、变量文案必须判红；无插值模板与合规文案放行。
   {
-    const sampleBad = "await window.app?.confirmDanger('t', 'm', '确认清理', '取消');";
-    const sampleGood = "await window.app?.confirmDanger('t', 'm', '仍然执行', '取消');";
+    const SAMPLES = {
+      old: "await window.app?.confirmDanger('t', 'm', '确认清理', '取消');",
+      good: "await window.app?.confirmDanger('t', 'm', '仍然执行', '取消');",
+      templateGood: 'await window.app?.confirmDanger("t", "m", `仍然执行`, "取消");',
+      templateBad: 'await window.app?.confirmDanger("t", "m", `仍然${who}执行`, "取消");',
+      concat: "await window.app?.confirmDanger('t', 'm', '仍然' + '执行', '取消');",
+      variable: "await window.app?.confirmDanger('t', 'm', btnText, '取消');",
+    };
     const judge = (src) => {
       const arg = thirdArgOfDangerCall(stripBlockComments(src), src.indexOf('confirmDanger'));
-      if (arg === null) return false;
-      const literal = arg.match(/^(['"])([\s\S]*?)\1$/);
-      if (!literal) return false;
-      return literal[2] !== DANGER_BUTTON_TEXT;
+      if (arg === null) return '无法定位第三实参';
+      const v = thirdArgViolation(arg);
+      return typeof v === 'object' ? v.text : v;
     };
-    if (!judge(sampleBad) || judge(sampleGood)) {
-      console.error('✗ C-06 正向对照失败：高危按钮文案判定器失真（旧文案必须判红、新文案必须放行）');
+    if (judge(SAMPLES.old) !== '确认清理' || judge(SAMPLES.good) !== DANGER_BUTTON_TEXT
+      || judge(SAMPLES.templateGood) !== DANGER_BUTTON_TEXT
+      || typeof judge(SAMPLES.templateBad) !== 'string'
+      || typeof judge(SAMPLES.concat) !== 'string'
+      || typeof judge(SAMPLES.variable) !== 'string') {
+      console.error('✗ C-06 正向对照失败：高危按钮文案判定器失真（旧文案/插值模板/拼接/变量必须判红，合规与无插值模板放行）');
       process.exit(1);
     }
   }
-  console.log(`✓ C-06 高危确认按钮文案统一为「${DANGER_BUTTON_TEXT}」（${dangerCalls} 处 confirmDanger 调用；例外 ${DANGER_BUTTON_EXCEPTIONS.length} 条）`);
+  console.log(`✓ C-06 高危确认按钮文案统一为「${DANGER_BUTTON_TEXT}」（${dangerCalls} 处 confirmDanger 调用 / ${undeterminedCalls} 处不可静态确定；例外 ${DANGER_BUTTON_EXCEPTIONS.length} 条）`);
 }
 
 console.log('');

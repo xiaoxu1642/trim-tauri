@@ -22,7 +22,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gate } from './lib/gate.mjs';
-import { blankNonCode } from './lib/src-scan.mjs';
+import { blankNonCode, splitFunctions, skipBraces, lineAt } from './lib/src-scan.mjs';
 
 // 仓根由本文件位置推出，不用 `process.cwd()`：换目录单跑会假红（T1b-L01）。
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,17 +41,56 @@ const readClean = (rel) => {
   return src === null ? null : blankNonCode(src, 'js', { keepStrings: true });
 };
 
-/** 取某个具名函数所在的行段（到下一个同形函数声明为止）。 */
+/** 精确截取具名函数声明的函数体（声明行 → 参数配平 → 函数体配平）。
+ * T1j-M03：旧实现按「下一个缩进具名 function 声明」截断，嵌套具名函数会提前切断
+ * 函数体（外层函数后半段的判据全部失明）；箭头函数与对象方法也不在覆盖内。
+ * 改为声明行定位 → 圆括号配平跳过参数列表 → braceBlock 配平函数体。 */
 const funcBlock = (src, name) => {
   const lines = src.split('\n');
-  const re = new RegExp(`^\\s*(async\\s+)?function\\s+${name}\\s*\\(`);
+  const re = new RegExp(`^\\s*(?:async\\s+)?function\\s+${name}\\s*\\(`);
   const start = lines.findIndex(l => re.test(l));
   if (start < 0) return null;
-  let end = lines.length;
-  for (let i = start + 1; i < lines.length; i++) {
-    if (/^\s*(async\s+)?function\s+\w+\s*\(/.test(lines[i])) { end = i; break; }
+  const text = lines.slice(start).join('\n');
+  // 参数列表配平：跳过字符串内的括号，避免文案里的括号干扰收口位置。
+  let depth = 0;
+  let i = 0;
+  let bodyOpen = -1;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === "'" || c === '"') {
+      const close = text.indexOf(c, i + 1);
+      i = close < 0 ? text.length : close + 1;
+      continue;
+    }
+    if (c === '`') {
+      const close = text.indexOf('`', i + 1);
+      i = close < 0 ? text.length : close + 1;
+      continue;
+    }
+    if (c === '(') depth++;
+    else if (c === ')') {
+      depth--;
+      if (depth === 0) {
+        bodyOpen = text.indexOf('{', i + 1);
+        break;
+      }
+    }
+    i++;
   }
-  return lines.slice(start, end).join('\n');
+  if (bodyOpen < 0) return null;
+  return text.slice(0, skipBraces(text, bodyOpen));
+};
+
+/** 截取某个 catch 子句的配平块（从 `catch (` 起到闭合 `}` 为止；找不到返回 null）。
+ * T1j-M02：裸 `[\s\S]*` 跨块匹配会让「另一个函数的 catch」顶账，必须只在块内判定。 */
+const catchBlock = (text, from = 0) => {
+  const rel = text.slice(from).search(/catch\s*\(/);
+  if (rel < 0) return null;
+  const at = from + rel;
+  const open = text.indexOf('{', at);
+  if (open < 0) return null;
+  const end = skipBraces(text, open);
+  return text.slice(at, end);
 };
 
 /** 从某个下标起向后看 N 行。 */
@@ -72,9 +111,28 @@ const allIndexes = (src, needle) => {
 
 const CASES = [];
 const addCase = (id, ok) => { CASES.push({ id, ok }); };
-// 判据块条数地板：24 条判据是六族「失败被念成成功」问题的唯一机检，
-// 删块/注释块会让对象集缩小却仍 exit 0（假绿），故设地板并 fail-closed。
-const MIN_CASES = 24;
+// T1j-M04：24 条判据是六族「失败被念成成功」问题的唯一机检。
+// 低地板只防整段删除；删一条仍绿、换名仍绿，故改成精确 ID 集合，缺一/重复/未知均判红。
+const REQUIRED_CASE_IDS = [
+  'M10', 'M17', 'M18', 'M12', 'M14', 'F4a1-M15', 'A2-M01', 'F4c-M08',
+  'F4a2-M31', 'A1-L01', 'A1-L02', 'A2-L01', 'A2-L02', 'F4c-L17',
+  'F3-L17', 'A2-L05', 'F4a1-L15', 'F4b-L02', 'F4b-L07', 'F4b-M03',
+  'F3-L15', 'F4a1-L17', 'F4a1-L18', 'F4b-M02',
+];
+// T1j-M05：判据的输入文件全集。门禁默认档必须核查每个跟踪对象，缺任一文件即判红。
+const TRACKED_INPUTS = [
+  'src/scripts/realtime.js',
+  'src/scripts/diskbench.js',
+  'src/scripts/models-window.js',
+  'src/scripts/cleanup.js',
+  'src/scripts/startup.js',
+  'src/scripts/fontmanager.js',
+  'src/scripts/app.js',
+  'src/scripts/optimizer.js',
+  'src/scripts/updater-ui.js',
+  'src/scripts/sub-toast.js',
+  'src/scripts/uninstall.js',
+];
 
 // ---------- M10：丢包采样失败不得沿用上一拍 ----------
 {
@@ -198,53 +256,49 @@ const MIN_CASES = 24;
     g.fail('M12：src/scripts/optimizer.js 不存在（判定对象缺失）');
   } else {
     /**
-     * 判据必须打在语义差上：**锁点与解锁点必须同属一个函数，且解锁点落在 finally 之后**。
-     * 只判「附近出现过 finally」会被「函数 A 的 finally + 函数 B 的解锁」凑成假绿
-     * （首版就这么栽了：把 finally 里的解锁删掉，门禁照样绿）。
+     * T1j-M01：锁点与解锁点必须同属一个函数，且解锁落在**该函数的 finally 块内**。
+     * 旧判据只比较 finally 行号 < 解锁行号，finally 里 cleanup、解锁写在块外仍判绿。
+     * 用 splitFunctions 截上锁所在函数，braceBlock 配平 finally 块，只在块内找解锁。
      */
-    const judge = (text) => {
-      const lines = text.split('\n');
-      const at = lines.findIndex(l => l.includes('batchRunning = true;'));
+    const judge = (text, at = text.indexOf('batchRunning = true;')) => {
       if (at < 0) return false;
-      let start = at;
-      while (start > 0 && !/^\s*(async\s+)?function\s+\w+\s*\(/.test(lines[start])) start--;
-      let end = at;
-      while (end < lines.length && !/^\s*(async\s+)?function\s+\w+\s*\(/.test(lines[end])) end++;
-      const seg = lines.slice(start, end);
-      const lockAt = seg.findIndex(l => l.includes('batchRunning = true;'));
-      const finallyAt = seg.findIndex((l, i) => i > lockAt && /finally\s*\{/.test(l));
-      const unlockAt = seg.findIndex((l, i) => i > lockAt && /batchRunning\s*=\s*false/.test(l));
-      return finallyAt >= 0 && unlockAt > finallyAt;
+      // 取最内层包含上锁点的函数，避开 IIFE 外壳重复覆盖；必须完整配平。
+      const fn = splitFunctions(text, 'js')
+        .filter((f) => at >= f.start && at < f.end)
+        .sort((a, b) => b.start - a.start)[0];
+      if (!fn) return false;
+      const body = text.slice(fn.start, fn.end);
+      const lockRel = at - fn.start;
+      const finAt = body.indexOf('finally', lockRel);
+      if (finAt < 0) return false;
+      const finOpen = body.indexOf('{', finAt);
+      if (finOpen < 0) return false;
+      const finBlock = body.slice(finOpen, skipBraces(body, finOpen));
+      return /batchRunning\s*=\s*false/.test(finBlock);
     };
     const goodSample = 'async function runSelected() {\n  batchRunning = true;\n  try {\n    await x();\n  } finally {\n    batchRunning = false;\n  }\n}';
     const badSample = 'async function runSelected() {\n  batchRunning = true;\n  await x();\n  batchRunning = false;\n}';
     const badSample2 = 'async function runSelected() {\n  batchRunning = true;\n  try {\n    await x();\n  } finally {\n    cleanup();\n  }\n}';
-    if (!judge(goodSample) || judge(badSample) || judge(badSample2)) {
-      g.fail('M12 正向对照失败：批量锁判定器失真（必须能把「finally 内解锁」「顺序解锁」「finally 不解锁」三种形态分开）');
+    // T1j-M01 反例：finally 里有 cleanup，解锁写在 finally 块外 —— 旧判据误判为绿。
+    const badSample3 = 'async function runSelected() {\n  batchRunning = true;\n  try {\n    await x();\n  } finally {\n    cleanup();\n  }\n  batchRunning = false;\n}';
+    if (!judge(goodSample) || judge(badSample) || judge(badSample2) || judge(badSample3)) {
+      g.fail('M12 正向对照失败：批量锁判定器失真（必须能把「finally 内解锁」「顺序解锁」「finally 不解锁」「finally 外解锁」四种形态分开）');
     }
-    // 逐个上锁点判定：按函数段切开，函数内必须自带 finally + 解锁
-    const lines = src.split('\n');
-    const lockLines = allIndexes(src, 'batchRunning = true;');
+    // 逐个上锁点判定：在整个源码上按字符下标定位，避免截断文本让函数体配平失败。
+    const lockChars = [];
+    for (let at = src.indexOf('batchRunning = true;'); at >= 0; at = src.indexOf('batchRunning = true;', at + 1)) lockChars.push(at);
     let bad = 0;
-    for (const i of lockLines) {
-      let start = i;
-      while (start > 0 && !/^\s*(async\s+)?function\s+\w+\s*\(/.test(lines[start])) start--;
-      let end = i;
-      while (end < lines.length && !/^\s*(async\s+)?function\s+\w+\s*\(/.test(lines[end])) end++;
-      const seg = lines.slice(start, end);
-      const lockAt = seg.findIndex(l => l.includes('batchRunning = true;'));
-      const finallyAt = seg.findIndex((l, k) => k > lockAt && /finally\s*\{/.test(l));
-      const unlockAt = seg.findIndex((l, k) => k > lockAt && /batchRunning\s*=\s*false/.test(l));
-      if (!(finallyAt >= 0 && unlockAt > finallyAt)) {
-        g.fail(`M12：optimizer.js 第 ${i + 1} 行上锁所在函数没有 finally 放锁 ⇒ 循环后段抛错会把批量入口永久焊死`);
+    for (const at of lockChars) {
+      if (!judge(src, at)) {
+        g.fail(`M12：optimizer.js 第 ${lineAt(src, at)} 行上锁所在函数的 finally 块内没有 batchRunning = false ⇒ 循环后段抛错会把批量入口永久焊死`);
         bad++;
       }
     }
-    if (lockLines.length < 2) {
-      g.fail(`M12：只认出 ${lockLines.length} 处批量上锁点（预期两处）⇒ 判据形状或文件漂移`);
+    if (lockChars.length < 2) {
+      g.fail(`M12：只认出 ${lockChars.length} 处批量上锁点（预期两处）⇒ 判据形状或文件漂移`);
       bad++;
     }
-    if (bad === 0) g.ok('M12：两处批量入口的锁都在同一函数的 finally 里放');
+    if (bad === 0) g.ok(`M12：${lockChars.length} 处批量入口的锁都在同一函数的 finally 块内放`);
     addCase('M12', bad === 0);
   }
 }
@@ -571,14 +625,22 @@ const MIN_CASES = 24;
     addCase('A2-L02', ok);
   }
 
-  // F4c-L17：手动检查 catch 也要构造 ok:false，并清 pendingManual
+  // F4c-L17：手动检查 catch 也要构造 ok:false，并清 pendingManual。
+  // T1j-M02：只在 catch 配平块内找兜底，禁止裸 [\s\S]* 跨到别的函数或 catch 外。
   {
-    const block = funcBlock(updSrc, 'manualCheck') || '';
-    const judge = (text) => /catch\s*\(e\)\s*\{[\s\S]*ok:\s*false[\s\S]*pendingManual\s*=\s*false/.test(text);
+    const block = funcBlock(readClean('src/scripts/updater-ui.js') || '', 'manualCheck') || '';
+    const judge = (text) => {
+      const cb = catchBlock(text);
+      return !!cb && /ok:\s*false/.test(cb) && /pendingManual\s*=\s*false/.test(cb);
+    };
     const good = 'try { res = await check(); } catch (e) { res = { ok: false, error: e.message }; pendingManual = false; }';
     const bad = 'try { res = await check(); } catch (e) { res = { error: e.message }; }';
-    if (!judge(good) || judge(bad)) {
-      g.fail('F4c-L17 正向对照失败：手动检查兜底态判定器失真');
+    // 反例一：ok:false / pendingManual 写在 catch 块外（裸 [\s\S]* 会误判为绿）。
+    const badOutside = 'try { res = await check(); } catch (e) { res = { error: e.message }; }\nres = { ok: false };\npendingManual = false;';
+    // 反例二：当前函数只有 finally，catch（含兜底）在另一个函数里 —— 当前函数体没有 catch 时不应借别处的 catch 顶账。
+    const badElsewhere = 'try { res = await check(); } finally { cleanup(); }';
+    if (!judge(good) || judge(bad) || judge(badOutside) || judge(badElsewhere)) {
+      g.fail('F4c-L17 正向对照失败：手动检查兜底态判定器失真（必须只在 catch 块内找 ok:false 与 pendingManual=false）');
     }
     const ok = judge(block);
     if (!ok) g.fail('F4c-L17：手动检查 catch 未构造 ok:false / 未清 pendingManual，回流丢失时下一轮后台检查会被当手动弹窗');
@@ -641,20 +703,41 @@ const MIN_CASES = 24;
     addCase('F3-L17', ok && live);
   }
 
-  // A2-L05：tick / tickLoss 必须有 catch；sampleOnce 的渲染段也在 try 内
+  // A2-L05：tick / tickLoss 必须有 catch；sampleOnce 的渲染段也在 try 内。
+  // T1j-M02：在各自 try 配平尾之后找紧随的 catch，禁止裸 [\s\S]* 跨函数借别处的 catch。
   {
     const tick = funcBlock(rtSrc, 'tick') || '';
     const tickLoss = funcBlock(rtSrc, 'tickLoss') || '';
     const sample = funcBlock(rtSrc, 'sampleOnce') || '';
-    const judge = (t, tl, s) => /await sampleOnce\(\)[\s\S]*catch\s*\(e\)/.test(t)
-      && /await lossOnce\(\)[\s\S]*catch\s*\(e\)/.test(tl)
-      && /state\.up = up;[\s\S]*try\s*\{[\s\S]*pushPoint\(up, down\)/.test(s);
+    const tryThenCatch = (text, awaitCall) => {
+      const at = text.indexOf(awaitCall);
+      if (at < 0) return false;
+      // await 必须落在 try 配平块内，且 try 块闭合后紧跟 catch。
+      const tryAt = text.lastIndexOf('try {', at);
+      if (tryAt < 0 || tryAt > at) return false;
+      const open = text.indexOf('{', tryAt);
+      const end = skipBraces(text, open);
+      if (!(at >= open && at < end)) return false;
+      return /^\s*catch\s*\(/.test(text.slice(end));
+    };
+    const judge = (t, tl, s) => tryThenCatch(t, 'await sampleOnce()')
+      && tryThenCatch(tl, 'await lossOnce()')
+      && /state\.up = up;/.test(s) && (() => {
+        const st = s.indexOf('state.up = up;');
+        const tryAt = s.indexOf('try {', st);
+        if (tryAt < 0) return false;
+        const open = s.indexOf('{', tryAt);
+        const end = skipBraces(s, open);
+        return /pushPoint\(up, down\)/.test(s.slice(open, end)) && st < open;
+      })();
     const goodT = 'try { await sampleOnce(); } catch (e) { log(e); } finally { busy = false; }';
     const goodTL = 'try { await lossOnce(); } catch (e) { log(e); } finally { busy = false; }';
     const goodS = 'state.up = up; try { pushPoint(up, down); renderMetrics(); draw(); } catch (e) { log(e); }';
     const badT = 'try { await sampleOnce(); } finally { busy = false; }';
-    if (!judge(goodT, goodTL, goodS) || judge(badT, goodTL, goodS)) {
-      g.fail('A2-L05 正向对照失败：实时轮询 catch 判定器失真');
+    // 反例二：catch 在另一个函数里；本函数只有 try/finally —— 裸 [\s\S]* 会借别处 catch 顶账。
+    const badCatchElsewhere = 'try { await sampleOnce(); } finally { busy = false; }';
+    if (!judge(goodT, goodTL, goodS) || judge(badT, goodTL, goodS) || judge(badCatchElsewhere, goodTL, goodS)) {
+      g.fail('A2-L05 正向对照失败：实时轮询 catch 判定器失真（必须按各自 try 段找紧随 catch，不能跨函数借 catch）');
     }
     const ok = judge(tick, tickLoss, sample);
     if (!ok) g.fail('A2-L05：tick/tickLoss 缺 catch，或 pushPoint/renderMetrics/draw 仍在 try 外');
@@ -828,10 +911,26 @@ const MIN_CASES = 24;
   }
 }
 
-if (!g.skipUnlessPresent(join(ROOT, 'src', 'scripts', 'optimizer.js'), 'src/scripts（本门禁的判定对象）')) g.finish();
+// T1j-M05：按现役判据的输入集合核查每个跟踪对象；缺任一文件即判红，不再只看 optimizer.js。
+let missing = 0;
+for (const rel of TRACKED_INPUTS) {
+  if (!existsSync(join(ROOT, rel))) {
+    g.fail(`判定对象缺失：${rel}（T1j-M05：跟踪文件缺失即判红，不是 SKIP）`);
+    missing++;
+  }
+}
+if (missing === 0) g.ok(`判定对象齐全：${TRACKED_INPUTS.length} 个跟踪文件全部在场`);
 
-if (CASES.length < MIN_CASES) {
-  g.fail(`回执三态判据块被删/被跳过：现 ${CASES.length} 条 < 地板 ${MIN_CASES} 条 ⇒ 本节未校验，不是通过`);
+// T1j-M04：判据 ID 精确集合对拍。重复 ID 与未知 ID 都判红，不靠数字地板。
+const ids = CASES.map(c => c.id);
+const missingIds = REQUIRED_CASE_IDS.filter(id => !ids.includes(id));
+const unknownIds = ids.filter(id => !REQUIRED_CASE_IDS.includes(id));
+const dupIds = ids.filter((id, i) => ids.indexOf(id) !== i);
+if (missingIds.length) g.fail(`回执三态判据块缺失：${missingIds.join(', ')}`);
+if (unknownIds.length) g.fail(`回执三态出现未知判据 ID：${unknownIds.join(', ')}`);
+if (dupIds.length) g.fail(`回执三态出现重复判据 ID：${dupIds.join(', ')}`);
+if (!missingIds.length && !unknownIds.length && !dupIds.length) {
+  g.ok(`回执三态判据集合精确对拍：${ids.length} 条全部在场，无缺项/重复/未知 ID`);
 }
 
 const failed = CASES.filter(c => !c.ok).length;

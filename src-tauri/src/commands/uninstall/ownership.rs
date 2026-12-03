@@ -244,9 +244,102 @@ pub(super) mod learned {
         super::residue_rules_write_dir().join("residue-learned.json")
     }
 
-    /// 读取根：与规则库同一口径（新根优先，老根只读兜底）
-    fn file_read() -> std::path::PathBuf {
-        crate::engine::paths::data_file_for_read("uninstall/residue-learned.json")
+    /// 与 engine/paths 的锁入口共用同一把锁（锁文件跟随当前数据根，不锁会被替换的数据文件）。
+    fn lock() -> Result<crate::engine::paths::DataFileLock, String> {
+        crate::engine::paths::acquire_data_lock(
+            "uninstall/residue-learned.lock",
+            crate::engine::paths::DATA_LOCK_WAIT,
+        )
+    }
+
+    /// 读取三态：合法内容 / 确实缺失 / 读取或语义异常（带来源路径）。
+    /// 旧实现把 IOException 与解析失败都折叠成空库，回写据此把整份档案覆盖成空。
+    pub enum ReadState {
+        Present(Value),
+        Absent,
+        Invalid { path: std::path::PathBuf, reason: String },
+    }
+
+    /// 按「新根优先、缺失才读旧根」取值；不在这里隔离，由调用方按来源决定。
+    fn read_state() -> ReadState {
+        let fresh = file_write();
+        let path = if fresh.is_file() {
+            fresh
+        } else {
+            let legacy = crate::engine::paths::data_file_for_read("uninstall/residue-learned.json");
+            if !legacy.is_file() {
+                return ReadState::Absent;
+            }
+            legacy
+        };
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) => return ReadState::Invalid { path, reason: format!("读取失败: {e}") },
+        };
+        match from_text(&text) {
+            Ok(v) => ReadState::Present(v),
+            Err(reason) => ReadState::Invalid { path, reason },
+        }
+    }
+
+    /// 扫描侧读取（R2a-01）：同一把锁保护「合法读取」与「新根损坏隔离」两条分支，
+    /// 合法内容读后即释放，再做候选匹配。锁取不到时本轮停用学习库命中，不裸读。
+    pub fn load() -> Option<Value> {
+        let _guard = match lock() {
+            Ok(g) => g,
+            Err(e) => {
+                crate::engine::log::write_log("warn", &format!("学习库读取未持锁（本轮停用学习库命中）: {e}"));
+                return None;
+            }
+        };
+        match read_state() {
+            ReadState::Present(v) => Some(v),
+            ReadState::Absent => None,
+            ReadState::Invalid { path, reason } => {
+                crate::engine::log::write_log(
+                    "warn",
+                    &format!("{reason}，学习库本轮停用（{:?}）", path.file_name()),
+                );
+                // 新根损坏才隔离；旧根只读兜底，改名会毁掉唯一的兼容来源。
+                if path == file_write() {
+                    crate::security::quarantine_file(&path, "residue-learned 语义校验未通过");
+                }
+                None
+            }
+        }
+    }
+
+    /// 跨进程权威入口：读取→合并→校验→原子保存整段在锁内（R2a-01）。
+    /// 锁争用有限时（`DATA_LOCK_WAIT`）只降级新增 0 条并留因；清理结果不受影响。
+    pub fn merge_and_save(
+        display_name: &str,
+        publisher: &str,
+        key_path: &str,
+        entries: &[(&str, String)],
+        now_ms: i64,
+    ) -> Result<usize, String> {
+        let _guard = lock()?;
+        let mut doc = match read_state() {
+            ReadState::Present(doc) => doc,
+            ReadState::Absent => empty_doc(),
+            ReadState::Invalid { path, reason } => {
+                crate::engine::log::write_log(
+                    "error",
+                    &format!("学习库读取异常，本次回写拒绝: {reason}（{:?}）", path.file_name()),
+                );
+                // 新根损坏：同锁内隔离留证后拒写；隔离本身失败也只留因，绝不写空库。
+                if path == file_write() {
+                    crate::security::quarantine_file(&path, "residue-learned 回写前读取异常");
+                }
+                return Err(format!("学习库读取异常（{reason}），本次回写拒绝"));
+            }
+        };
+        let added = learn(&mut doc, display_name, publisher, key_path, entries, now_ms);
+        if added == 0 {
+            return Ok(0);
+        }
+        save(&doc)?;
+        Ok(added)
     }
 
     pub fn empty_doc() -> Value {
@@ -263,25 +356,6 @@ pub(super) mod learned {
         let v: Value = serde_json::from_str(text).map_err(|e| format!("JSON 解析失败: {e}"))?;
         validate_residue_package(&v).map_err(|e| format!("学习库语义校验未通过: {e}"))?;
         Ok(v)
-    }
-
-    /// 载入。文件缺失 = 空（首次使用）；解析或语义不过 = 隔离后回空档。
-    ///
-    /// 立场与本域「驱动删除候选的数据在半损坏状态下必须**停用**」一致：
-    /// 而不是尽力解析——「猜出来的残留」比「这一轮没提示」危险得多。
-    pub fn load() -> Option<Value> {
-        let path = file_read();
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return None;
-        };
-        match from_text(&text) {
-            Ok(v) => Some(v),
-            Err(reason) => {
-                crate::engine::log::write_log("warn", &format!("{reason}，学习库已隔离停用: {:?}", path.file_name()));
-                crate::security::quarantine_file(&path, "residue-learned 语义校验未通过");
-                None
-            }
-        }
     }
 
     /// 落盘前先自校验：写入侧不把一份「装载时会被隔离」的文件留给下一轮扫描。

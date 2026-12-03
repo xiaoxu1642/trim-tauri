@@ -1,5 +1,5 @@
-//! memory:info / memory:processes —— 只读内存与进程采集（原 memory_info.ps1 / memory_processes.ps1）。
-//! 输出 JSON 字段与原 PS 脚本逐字段兼容；纯只读，不写盘、不外呼。
+//! memory:info / memory:processes —— 只读内存与进程采集（早期 PS 脚本 memory_info.ps1 / memory_processes.ps1 已退役）。
+//! 输出 JSON 字段与早期 PS 脚本逐字段兼容；纯只读，不写盘、不外呼。
 
 
 use serde_json::{Value, json};
@@ -8,7 +8,7 @@ use super::common::*;
 
 /// 原生读取物理内存 / 页面文件 / Cache Bytes
 ///
-/// 字段映射（对照原 PS 时代脚本 memory_info.ps1，已退役）：
+/// 字段映射（对照早期 PS 时代脚本 memory_info.ps1，已退役）：
 /// - total/free/used/load ← GlobalMemoryStatusEx
 /// - cache                 ← GetPerformanceInfo.SystemCache * PageSize
 /// - pageTotal/pageUsed    ← GetPerformanceInfo.CommitLimit/CommitTotal 减去物理量

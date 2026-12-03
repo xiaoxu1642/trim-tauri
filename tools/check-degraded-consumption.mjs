@@ -79,7 +79,9 @@ const TABLE = [
   // 否则「库停用 / 读不到」在界面上与「没有命中」同形。
   { file: 'src-tauri/src/commands/uninstall/residue.rs', fn: 'residue_scan_data', status: 'consumed',
     via: 'uninstall_residue_scan',
-    anchor: { file: 'src/scripts/residue-window.js', fn: 'scanResidue', text: 'res.data.notes' } },
+    // T1e-03：anchor 必须钉真实降级消费 `res.data.degraded`，不得只钉 `res.data.notes`
+    // （notes 是附加原因，不是降级状态位；只读 notes 会把「读不到」画成「没有命中」）。
+    anchor: { file: 'src/scripts/residue-window.js', fn: 'scanResidue', text: 'res.data.degraded' } },
   { file: 'src-tauri/src/commands/log.rs', fn: 'log_read', status: 'consumed',
     anchor: { file: 'src/scripts/logger.js', fn: 'load', text: 'resp.degraded' } },
   { file: 'src-tauri/src/engine/log.rs', fn: 'read_log_state', status: 'consumed',
@@ -561,6 +563,32 @@ g.ok(`degraded 契约对账（双视图 / 函数级）：发射 ${commandCount} 
   } else {
     g.ok('判定对象缺失检测器对照：缺失能发现、在位不误报');
   }
+}
+
+// ---------- T1e-03：residue_scan_data 的锚点必须钉真实 degraded 消费，只留 notes 判红 ----------
+{
+  const emitOf = (file, fn) => new Map([[keyOf(file, fn), { file, fn, line: 1, kind: 'command' }]]);
+  const tblOf = (row) => new Map([[keyOf(row.file, row.fn), row]]);
+  const residueCmd = {
+    file: 'src-tauri/src/commands/uninstall/residue.rs', fn: 'residue_scan_data',
+    status: 'consumed', via: 'uninstall_residue_scan',
+    anchor: { file: 'src/scripts/residue-window.js', fn: 'scanResidue', text: 'res.data.degraded' },
+  };
+  // 合成样本：只留 notes、移除真实 degraded 消费 ⇒ 锚点必不命中 ⇒ 判红。
+  const ONLY_NOTES = 'function scanResidue() { state.notes = (res.data && res.data.notes) || []; }';
+  const WITH_DEGRADED = 'function scanResidue() { if (res.data.degraded) { warn(); } state.notes = (res.data && res.data.notes) || []; }';
+  const judgeOn = (text) => (anchor) => judgeAnchorInText(text, anchor);
+  // 合成样本的 knownCommands 必须含 via 指向的命令名，否则 via 腿会先判红（干扰本条对照）。
+  const cmds = new Set(['residue_scan_data', 'uninstall_residue_scan']);
+  const cases = [
+    ['只留 notes、移除真实降级消费的合成样本 ⇒ 必红（T1e-03）',
+      judgeReconciliation(emitOf(residueCmd.file, residueCmd.fn), tblOf(residueCmd), judgeOn(ONLY_NOTES), cmds).length, 1],
+    ['真实 res.data.degraded 消费的合成样本 ⇒ 放行（T1e-03）',
+      judgeReconciliation(emitOf(residueCmd.file, residueCmd.fn), tblOf(residueCmd), judgeOn(WITH_DEGRADED), cmds).length, 0],
+  ];
+  const bad = cases.filter(([, got, want]) => got !== want).map(([label, got, want]) => `${label}（期望 ${want}，实得 ${got}）`);
+  if (bad.length) g.fail(`T1e-03 对账判据对照失败：${bad.join('；')}`);
+  else g.ok(`T1e-03 对账判据对照 ${cases.length} 组：只留 notes 必红 / 真实 degraded 消费放行`);
 }
 
 // ---------- B3-4（2026-10-27）：时序前提 ——「还没读到配置」不得与「配置就绪」同形 ----------

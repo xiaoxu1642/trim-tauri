@@ -178,6 +178,10 @@
     state.rows = (res.data && res.data.findings) || [];
     state.notes = (res.data && res.data.notes) || [];
     state.scanned = true;
+    // T1e-03：规则库装载失败时后端置 degraded=true。旧前端只读 findings/notes，
+    // degraded 被静默丢掉 —— 用户把「没有签名规则命中」当成「确实没有残留」。
+    // notes 里已有后端文案，这里把它显式抬到 toast，不新增第二份措辞。
+    const degraded = res.data && res.data.degraded === true;
     // 勾选初值 = 后端每条候选的 `defaultChecked`（生产者只在 residue.rs / residue_update.rs）。
     // 2026-10-15 裁定（方案 J2）：废止 2026-10-06 的「后端判可删一律默认勾上」——低置信启发式、
     // 侧痕、服务/驱动键、学习库命中这几类后端刻意给 false，交人工逐项勾选；删除仍走逐批确认。
@@ -185,9 +189,19 @@
     renderChains();
     updateActionButtons();
     const n = state.rows.length;
-    toast(n ? 'info' : 'success', n
+    toast(degraded ? 'warning' : (n ? 'info' : 'success'), n
       ? `该应用共 ${n} 项残留候选，已按默认状态预勾选，未勾上的需手动勾选才会删`
-      : (state.notes[0] || '四类扫描都没有发现残留'));
+      : (degraded ? '残留规则库未装载，规则侧没有命中，不能当成没有残留' : (state.notes[0] || '四类扫描都没有发现残留')));
+  }
+
+  // F4a1-01：跳过项的原因摘要（details[].status==='skip' 的 message），最多三条
+  function skipSummary(details) {
+    const msgs = details
+      .filter(function (x) { return x && x.status === 'skip' && x.message; })
+      .map(function (x) { return String(x.message); });
+    const uniq = [];
+    for (const m of msgs) if (uniq.indexOf(m) < 0) uniq.push(m);
+    return uniq.slice(0, 3).join('；') || '详见报告';
   }
 
   function tableHtml(rows) {
@@ -392,8 +406,21 @@
       const d = resp.data || {};
       const okCount = Number(d.okCount) || 0;
       const failCount = Number(d.failCount) || 0;
-      toast(failCount ? 'warning' : 'success',
-        failCount ? `残留清理完成：${okCount} 项成功，${failCount} 项失败，详见报告` : `残留清理完成：${okCount} 项已处理`);
+      // F4a1-01：okCount/failCount 不数 Skip（服务/驱动/系统目录被挡下走 details），
+      // 全跳过时会撞上「0 项已处理」的绿色成功。按 details[].status 统计实收跳过项。
+      const details = Array.isArray(d.details) ? d.details : [];
+      const skipCount = details.filter(function (x) { return x && x.status === 'skip'; }).length;
+      const hasReport = !!d.reportPath || !!d.reportError;
+      const zeroAll = okCount === 0 && failCount === 0 && skipCount === 0;
+      let msg;
+      if (failCount) {
+        msg = `残留清理完成：${okCount} 项成功，${failCount} 项失败，${skipCount} 项跳过，详见报告`;
+      } else if (skipCount && !okCount) {
+        msg = `本次没有删除任何项：${skipCount} 项被跳过（${skipSummary(details)}）`;
+      } else {
+        msg = `残留清理完成：${okCount} 项已处理` + (skipCount ? `，${skipCount} 项跳过` : '');
+      }
+      toast((failCount || skipCount) ? 'warning' : (zeroAll && !hasReport ? 'warning' : 'success'), msg);
       const done = new Set((d.details || []).filter(function (x) { return x.status === 'ok'; }).map(function (x) { return x.kind + '|' + x.target; }));
       state.rows = state.rows.filter(function (f) { return !done.has(f.kind + '|' + f.target); });
       renderChains();

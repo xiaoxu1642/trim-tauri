@@ -69,6 +69,37 @@ export function judgeReleaseArtifacts({ exeSha, sigText, version, manifests }) {
   return problems;
 }
 
+/** T1b-M03：同版同线路的两份 AtomGit 清单字段对拍（普通门禁单列时间差）。
+ * 仓根 latest-atomgit.json 与产物区 build-release/latest-atomgit.json 由发布事务分两次
+ * 生成，pub_date 允许不同秒级偏差；版本、平台、两级 URL、哈希、签名必须一致。
+ * 任一份缺席时由调用方决定 SKIP 或判红，本判据不做缺席处置。 */
+export function judgeAtomGitPair(a, b) {
+  const problems = [];
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') {
+    problems.push('AtomGit 清单对：至少一侧不是 JSON 对象');
+    return problems;
+  }
+  if (a.version !== b.version) problems.push(`AtomGit 清单 version 不一致：仓根=${a.version} / 产物区=${b.version}`);
+  for (const key of ['signature', 'sha256']) {
+    if (a[key] !== b[key]) problems.push(`AtomGit 清单 ${key} 不一致（仓根=${String(a[key]).slice(0, 16)}… / 产物区=${String(b[key]).slice(0, 16)}…）`);
+  }
+  const pa = a.platforms?.['windows-x86_64'];
+  const pb = b.platforms?.['windows-x86_64'];
+  if (!pa || !pb) {
+    problems.push('AtomGit 清单至少一侧缺 platforms["windows-x86_64"]');
+  } else {
+    if (pa.url !== pb.url) problems.push(`AtomGit 清单 platforms.url 不一致：仓根=${pa.url} / 产物区=${pb.url}`);
+    if (pa.urlSignature !== pb.urlSignature) problems.push('AtomGit 清单 platforms.urlSignature 不一致');
+    if (pa.sha256 !== pb.sha256) problems.push('AtomGit 清单 platforms.sha256 不一致');
+    if (pa.signature !== pb.signature) problems.push('AtomGit 清单 platforms.signature 不一致');
+  }
+  // pub_date 差异单列报告（生成事务两时点），不判红：同版同线路发布允许秒级时差。
+  if (a.pub_date !== b.pub_date) {
+    return { problems, pubDateDrift: `pub_date 漂移（仓根=${a.pub_date} / 产物区=${b.pub_date}，发布事务两次生成所致）` };
+  }
+  return { problems, pubDateDrift: null };
+}
+
 // ---- 判定器自检：正确样本放行；空签名 / 缺平台位 / 签名字节不符 / 哈希不符 / 版本漂移各自判红 ----
 {
   const exeSha = 'a'.repeat(64);
@@ -109,6 +140,48 @@ export function judgeReleaseArtifacts({ exeSha, sigText, version, manifests }) {
     }
   }
   if (bad === 0) g.ok(`正向对照自检：${cases.length} 组样本结论正确`);
+  // T1b-M03 正向对照：同版同线路字段全同放行；哈希/签名/URL/平台位任一漂移判红；
+  // pub_date 差异只单列不判红（发布事务两次生成的合法时差）。
+  const goodPair = {
+    version: '1.2.3', signature: 'SIG', sha256: 'a'.repeat(64), pub_date: '2026-12-03T00:00:00Z',
+    platforms: { 'windows-x86_64': { url: 'https://x/Trim_1.2.3_x64-setup.exe', urlSignature: 'U', sha256: 'a'.repeat(64), signature: 'SIG' } },
+  };
+  const pairCases = [
+    ['同版同线路字段全同放行', { a: goodPair, b: goodPair }, 0, null],
+    ['version 漂移判红', { a: goodPair, b: { ...goodPair, version: '1.2.4' } }, 1, null],
+    ['顶层 signature 漂移判红', { a: goodPair, b: { ...goodPair, signature: 'OTHER' } }, 1, null],
+    ['顶层 sha256 漂移判红', { a: goodPair, b: { ...goodPair, sha256: 'b'.repeat(64) } }, 1, null],
+    ['platforms.url 漂移判红', {
+      a: goodPair,
+      b: { ...goodPair, platforms: { 'windows-x86_64': { ...goodPair.platforms['windows-x86_64'], url: 'https://y/Trim_1.2.3_x64-setup.exe' } } },
+    }, 1, null],
+    ['platforms.urlSignature 漂移判红', {
+      a: goodPair,
+      b: { ...goodPair, platforms: { 'windows-x86_64': { ...goodPair.platforms['windows-x86_64'], urlSignature: 'U2' } } },
+    }, 1, null],
+    ['platforms.sha256 漂移判红', {
+      a: goodPair,
+      b: { ...goodPair, platforms: { 'windows-x86_64': { ...goodPair.platforms['windows-x86_64'], sha256: 'c'.repeat(64) } } },
+    }, 1, null],
+    ['platforms.signature 漂移判红', {
+      a: goodPair,
+      b: { ...goodPair, platforms: { 'windows-x86_64': { ...goodPair.platforms['windows-x86_64'], signature: 'S2' } } },
+    }, 1, null],
+    ['一侧缺 platforms 判红', { a: goodPair, b: { ...goodPair, platforms: {} } }, 1, null],
+    ['pub_date 差异只单列不判红', {
+      a: goodPair,
+      b: { ...goodPair, pub_date: '2026-12-03T00:00:07Z' },
+    }, 0, 'pub_date 漂移（仓根=2026-12-03T00:00:00Z / 产物区=2026-12-03T00:00:07Z，发布事务两次生成所致）'],
+  ];
+  let pairBad = 0;
+  for (const [label, input, want, wantDrift] of pairCases) {
+    const { problems, pubDateDrift } = judgeAtomGitPair(input.a, input.b);
+    if (problems.length !== want || (pubDateDrift !== null) !== (wantDrift !== null)) {
+      pairBad++;
+      g.fail(`T1b-M03 正向对照「${label}」：期望 ${want} 处问题 + 单列=${wantDrift ? '有' : '无'}，实测 ${problems.length} 处 + 单列=${pubDateDrift ? '有' : '无'}`);
+    }
+  }
+  if (pairBad === 0) g.ok(`T1b-M03 正向对照：${pairCases.length} 组 AtomGit 清单对样本结论正确（含 pub_date 单列放行）`);
 }
 
 if (!existsSync(OUT)) {
@@ -127,14 +200,38 @@ const version = JSON.parse(readFileSync(CONF, 'utf8')).version;
 const setupName = `Trim_${version}_x64-setup.exe`;
 const setup = join(OUT, setupName);
 const sigPath = `${setup}.sig`;
-if (!existsSync(setup)) {
-  console.log(`⊘ SKIP build-release/ 里没有 ${setupName}（当前版本尚未构建）——本节**未校验**`);
+const MANIFEST_NAMES = ['latest.json', 'latest-atomgit.json'];
+const manifestPaths = MANIFEST_NAMES.map((name) => join(OUT, name));
+
+// T1b-M07：当前版本签名资产集合，四项齐套判定。
+// setup / sig / 两份清单：任一当前版本资产出现时四项必须齐；四项全缺时整节 SKIP。
+// 仓根 latest-atomgit.json 也是发布资产，它的在场会触发产物区四项齐套要求。
+const ROOT_LATEST_ATOMGIT = join(ROOT, 'latest-atomgit.json');
+const currentAssets = [
+  ['setup.exe', setup],
+  ['setup.exe.sig', sigPath],
+  ...MANIFEST_NAMES.map((name) => [name, join(OUT, name)]),
+];
+const present = currentAssets.filter(([, p]) => existsSync(p)).map(([label]) => label);
+const rootAtomGitPresent = existsSync(ROOT_LATEST_ATOMGIT);
+if (present.length === 0 && !rootAtomGitPresent) {
+  console.log('⊘ SKIP 当前版本签名资产四项均不在场（setup / sig / latest.json / latest-atomgit.json）——本节**未校验**');
   g.finish();
   process.exit(0);
 }
+if (present.length < currentAssets.length) {
+  const missing = currentAssets.filter(([, p]) => !existsSync(p)).map(([label]) => label);
+  g.fail(`T1b-M07 当前版本签名资产不齐：在场 ${present.length}/4（${present.join('、') || '无'}），缺 ${missing.join('、')}——四项须同版齐套，不能只发其中几件`);
+}
+if (!rootAtomGitPresent) {
+  g.fail('T1b-M07 仓根 latest-atomgit.json 不在——产物区已有当前版本签名资产，仓根发布副本缺席');
+}
+if (present.length && rootAtomGitPresent) {
+  g.ok(`T1b-M07 当前版本签名资产齐套：setup / sig / 两份清单 4/4 在场 + 仓根 AtomGit 清单在场（version=${version}）`);
+}
 
 const manifests = {};
-for (const name of ['latest.json', 'latest-atomgit.json']) {
+for (const name of MANIFEST_NAMES) {
   const p = join(OUT, name);
   if (!existsSync(p)) {
     g.fail(`${name} 不存在——setup 已产出但清单未生成（先跑 publish-atomgit.mjs --offline 或全流程）`);
@@ -144,6 +241,27 @@ for (const name of ['latest.json', 'latest-atomgit.json']) {
     manifests[name] = JSON.parse(readFileSync(p, 'utf8'));
   } catch (e) {
     g.fail(`${name} 不是合法 JSON：${e.message}`);
+  }
+}
+
+// T1b-M03：仓根 latest-atomgit.json 与产物区同一份做同版同线路字段对拍。
+// 两份允许 pub_date 秒级时差；版本、平台、两级 URL、哈希、签名必须一致。
+if (!rootAtomGitPresent) {
+  g.fail('仓根 latest-atomgit.json 不在——产物区清单已在场，仓根发布副本缺席（发布事务未走完或被删）');
+} else {
+  let rootAtomGit = null;
+  try {
+    rootAtomGit = JSON.parse(readFileSync(ROOT_LATEST_ATOMGIT, 'utf8'));
+  } catch (e) {
+    g.fail(`仓根 latest-atomgit.json 不是合法 JSON：${e.message}`);
+  }
+  if (rootAtomGit) {
+    const { problems, pubDateDrift } = judgeAtomGitPair(rootAtomGit, manifests['latest-atomgit.json']);
+    for (const p of problems) g.fail(`T1b-M03 AtomGit 同版对拍：${p}`);
+    if (pubDateDrift) console.log(`  · ${pubDateDrift}（普通门禁单列时间差，不判红）`);
+    if (problems.length === 0) {
+      g.ok(`T1b-M03 AtomGit 同版对拍：仓根 ⇄ 产物区 version=${rootAtomGit.version}、平台 URL/哈希/签名一致${pubDateDrift ? '，pub_date 单列' : ''}`);
+    }
   }
 }
 

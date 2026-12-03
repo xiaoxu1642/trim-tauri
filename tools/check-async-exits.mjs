@@ -610,10 +610,23 @@ const SILENT_SITES = [
   const cleanupSrc = readFileSync(cleanupAbs, 'utf8');
   const cleanView = blankSingleQuoted(blankNonCode(cleanupSrc, 'js'));
   const fnOf = (text, name) => splitFunctions(text, 'js').find((f) => f.name === name);
+  // T1e-01：旧的 /finally\s*\{[\s\S]*解锁/ 只看「finally 之后文本里出现过解锁」——
+  // 解锁写在 try 后面的裸语句（本处真违例形态）同样被 `[\s\S]*` 吞掉，假绿。
+  // 改为：定位 finally 关键字 → skipBraces 截配平块 → **只**在块内找解锁。
+  // finally 关键字与 { 之间按词边界（tryRe 口径），跨 try/finally 配平的嵌套由块提取器兜住。
   const judge = (body) => /lockQueryBusy\s*=\s*true/.test(body)
-    && /finally\s*\{[\s\S]*lockQueryBusy\s*=\s*false/.test(body);
+    && (() => {
+      const fm = /\bfinally\b/.exec(body);
+      if (!fm) return false;
+      const open = body.indexOf('{', fm.index);
+      if (open < 0) return false;
+      const close = skipBraces(body, open);
+      return /lockQueryBusy\s*=\s*false/.test(body.slice(open, close));
+    })();
   const good = 'async function runLockQuery() {\n  lockQueryBusy = true;\n  try { await q(); } catch (e) { } finally { lockQueryBusy = false; }\n}';
   const bad = 'async function runLockQuery() {\n  lockQueryBusy = true;\n  try { await q(); } catch (e) { }\n  lockQueryBusy = false;\n}';
+  // T1e-01 反例：finally 块里只有 cleanup，解锁写在块外（try 后裸语句）——必须判红。
+  const badFinally = 'async function runLockQuery() {\n  lockQueryBusy = true;\n  try { await q(); } catch (e) { } finally { log("cleanup"); }\n  lockQueryBusy = false;\n}';
   const bodyOf = (text, name) => {
     const f = fnOf(text, name);
     return f ? text.slice(f.bodyStart, f.end - 1) : '';
@@ -621,6 +634,9 @@ const SILENT_SITES = [
   if (!judge(bodyOf(blankSingleQuoted(blankNonCode(good, 'js')), 'runLockQuery'))
     || judge(bodyOf(blankSingleQuoted(blankNonCode(bad, 'js')), 'runLockQuery'))) {
     g.fail('A2-L06 正向对照失败：busy 锁释放判定器失真（必须能把 finally 释放与 try 后释放分开）');
+  }
+  if (judge(bodyOf(blankSingleQuoted(blankNonCode(badFinally, 'js')), 'runLockQuery'))) {
+    g.fail('A2-L06 正向对照失败：finally 块内无解锁、块外解锁不得算进 finally（judge 必须只认块内解锁）');
   }
   let lockBad = 0;
   for (const name of ['runLockQuery', 'killLockedFromQuery']) {

@@ -199,7 +199,6 @@ fn await_reader(
 /// 恢复它没有任何意义。口径同 `security::prune_quarantined`（见那里的豁免说明）。
 pub struct TempScript {
     path: PathBuf,
-    file: Option<std::fs::File>,
 }
 
 impl TempScript {
@@ -223,7 +222,6 @@ impl AsRef<Path> for TempScript {
 
 impl Drop for TempScript {
     fn drop(&mut self) {
-        self.file.take();
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -299,7 +297,7 @@ fn write_temp_script_in(
                     // 先关句柄再删：删除不依赖句柄的共享位（File 与 guard 的默认析构顺序
                     // 是 guard 在前，单靠 Drop 删除会依赖 FILE_SHARE_DELETE 的默认值）。
                     drop(f);
-                    let guard = TempScript { path: candidate.clone(), file: None };
+                    let guard = TempScript { path: candidate.clone() };
                     drop(guard);
                     return Err(format!("写入临时脚本失败: {e}"));
                 }
@@ -308,7 +306,7 @@ fn write_temp_script_in(
                 // （The process cannot access the file ... being used by another process）。
                 // 写完立即释放句柄，守卫只负责路径与离开作用域时删除。
                 drop(f);
-                return Ok(TempScript { path: candidate, file: None });
+                return Ok(TempScript { path: candidate });
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(format!("写入临时脚本失败: {e}")),
@@ -447,11 +445,21 @@ fn run_with_exe(
                     // 顺序要紧：先终止整棵子进程树（管道写端随之全部关闭），再 kill/wait pwsh
                     // 本体。只 kill 本体的话，读线程还在等 dism/sfc/安装器退出，
                     // 循环之后的 join() 会把「超时」拖成「等子孙自己跑完」（实测 5s→24.4s）。
+                    // R7-01：Job 缺席时**回执必须如实**——「树已收回」的承诺不成立。
+                    // Job 建不起来 ⇒ terminate 无事可做，超时只杀了 pwsh 本体，
+                    // 子孙仍握着管道写端：下游 pssteps / appx 会把 tree_terminate_failed
+                    // 解释为「重试可能与残留进程并发」，此时必须置位，不能留 false。
                     if let Some(j) = &job {
                         if let Err(e) = j.terminate() {
                             tree_terminate_failed = true;
                             log::write_log("warn", &format!("{label} 超时后终止子进程树失败: {e}"));
                         }
+                    } else {
+                        tree_terminate_failed = true;
+                        log::write_log(
+                            "warn",
+                            &format!("{label} 超时：子进程树兜底不可用（Job 未建立），仅终止 pwsh 本体，子孙可能残留"),
+                        );
                     }
                     let _ = child.kill();
                     let _ = child.wait();
@@ -464,12 +472,15 @@ fn run_with_exe(
                 // v2-L4P-28（B-6）：try_wait 出错不能裸返回——子进程还活着、job 也无人收，
                 // 直接 return 会把孤儿进程（及其管道写端）留给调用方。先收树再报错。
                 // R7-M05：收树失败要写进错误文案（这一支直接返回，不经过 PsOutput）。
+                // R7-01：Job 缺席时同样如实告知——「树已收回」的承诺不成立。
                 let mut tree_err = String::new();
                 if let Some(j) = &job {
                     if let Err(e2) = j.terminate() {
                         log::write_log("warn", &format!("{label} 等待失败后终止子进程树失败: {e2}"));
                         tree_err = format!("；终止子进程树也失败: {e2}");
                     }
+                } else {
+                    tree_err = "；子进程树兜底不可用（Job 未建立），等待失败且仅终止 pwsh 本体".to_string();
                 }
                 let _ = child.kill();
                 let _ = child.wait();
@@ -847,7 +858,7 @@ mod tests {
         let file = dir.join("script_probe.ps1");
         std::fs::write(&file, b"Write-Output 1").unwrap();
         {
-            let guard = TempScript { path: file.clone(), file: None };
+            let guard = TempScript { path: file.clone() };
             assert!(guard.path().is_file(), "守卫持有期间脚本必须存在（执行层要读它）");
             assert_eq!(guard.to_string_lossy().as_ref(), file.to_string_lossy().as_ref());
         }
@@ -862,7 +873,7 @@ mod tests {
         let file = dir.join("script_probe.ps1");
         std::fs::write(&file, b"x").unwrap();
         {
-            let guard = TempScript { path: file.clone(), file: None };
+            let guard = TempScript { path: file.clone() };
             std::fs::remove_file(&file).unwrap();
             drop(guard);
         }
@@ -908,6 +919,72 @@ mod tests {
         drop(guard);
         assert!(!path.exists(), "守卫出作用域后脚本必须被删除");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ==================== R7-01（2026-12-03）：Job 缺席时超时回执必须如实 ====================
+
+    /// R7-01：Job 建不起来 ⇒ 超时只杀 pwsh 本体，`tree_terminate_failed` 必须置位。
+    ///
+    /// 判红自证：删掉超时分支 `else` 臂里的 `tree_terminate_failed = true;`（恢复旧
+    /// 形态）⇒ 本用例红 —— 回执会假称「树已收回」，下游 pssteps / appx 据此做重试
+    /// 判断时会与残留进程并发。
+    #[test]
+    fn job缺席时超时回执不得假称树已收回() {
+        const SELF: &str = include_str!("mod.rs");
+        let prod = &SELF[..SELF.find("#[cfg(test)]").expect("找不到 #[cfg(test)]——截断锚点变了")];
+        // ① 超时清树分支：Job 缺席必须有独立 else 臂，且置位 + 留痕
+        let dl = prod.find("if Instant::now() > deadline {").expect("deadline 超时分支不见了");
+        let end_at = prod[dl..].find("timed_out = true;").expect("超时分支收尾不见了");
+        let seg = &prod[dl..dl + end_at];
+        assert!(
+            seg.contains("tree_terminate_failed = true;"),
+            "超时分支必须置位 tree_terminate_failed（Job 缺席时树未收回，回执不得假称已收回）"
+        );
+        let else_at = seg.find("} else {").expect("超时清树必须有 Job 缺席的 else 臂");
+        seg[else_at..]
+            .find("tree_terminate_failed = true;")
+            .expect("Job 缺席臂必须把 tree_terminate_failed 置位");
+        assert!(
+            seg[else_at..].contains("子进程树兜底不可用"),
+            "Job 缺席臂必须写清「兜底不可用」的 warn 文案（留痕要与实际行为一致）"
+        );
+        // ② try_wait 出错分支（直接返回 Err，不经 PsOutput）：Job 缺席必须写进错误文案
+        assert!(
+            prod.contains("；子进程树兜底不可用（Job 未建立），等待失败且仅终止 pwsh 本体"),
+            "try_wait 出错且 Job 缺席时错误文案必须说明树未收回（不能只报等待失败）"
+        );
+    }
+
+    /// R7-02：守卫不再持有 File 字段（写完即释放句柄，PS 5.1 `-File` 交接契约）。
+    /// 判红自证：给 `TempScript` 加回 `file: Option<std::fs::File>` ⇒ 本用例红。
+    #[test]
+    fn 守卫不持有文件字段即完成交接() {
+        const SELF: &str = include_str!("mod.rs");
+        // 只数代码行：测试自己的注释/字符串里也会引用旧字段名（判红自证就写在注释里）。
+        let code: String = SELF
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let filefield = concat!("file: Option<", "std::fs::File>");
+        assert!(
+            !code.contains(filefield),
+            "守卫不得持有 File 字段：子进程 `powershell.exe -File` 打开脚本时需要共享位，持句柄会打断执行链（CommandNotFoundException）"
+        );
+        assert!(
+            code.contains("pub struct TempScript {\n    path: PathBuf,\n}"),
+            "守卫只持路径"
+        );
+        // Drop 不得再 take 句柄（字段没了，take 也不该残留）
+        let drop_body: String = {
+            let at = code.find("impl Drop for TempScript").expect("找不到 Drop 实现");
+            let tail = &code[at..];
+            tail[..tail.find("\n}\n").expect("Drop 体结束锚点不见了")].to_string()
+        };
+        assert!(
+            !drop_body.contains("file.take()"),
+            "Drop 不得触碰已删除的 file 字段（死代码残留）"
+        );
     }
 
     // ==================== 审查 v2-L13：保留期回收覆盖面 ====================

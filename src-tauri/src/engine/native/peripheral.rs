@@ -6,11 +6,48 @@
 use crate::engine::systembin::system_tool;
 use serde_json::{Value, json};
 use windows::core::PCWSTR;
-use windows::Win32::System::Registry::{HKEY, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_CREATED_NEW_KEY, REG_DWORD, REG_OPTION_NON_VOLATILE, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegSetValueExW};
-use windows::Win32::Foundation::SYSTEMTIME;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, SYSTEMTIME};
+use windows::Win32::System::Registry::{HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_CREATED_NEW_KEY, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW};
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use super::common::*;
 use super::registry::*;
+
+/// 三态读 DWORD（本文件私有）：`Ok(None)` = 确证缺失；`Err(win32)` = 读不出或类型异常。
+///
+/// 为什么不复用 `read_reg_dword_u32_as_i64`：它把「值不存在」「类型不对」「访问拒绝」
+/// 一律折成 `None`——R5e-01 要求写前读把「确证缺失」与「读不出」分开（前者可安全恢复，
+/// 后者必须停止本批），折回 Option 会把不可读当恢复完成。
+fn read_dword_triple(hive: HKEY, subkey: &str, name: &str) -> Result<Option<i64>, u32> {
+    unsafe {
+        let sk = to_wide(subkey);
+        let mut hk = HKEY::default();
+        let opened = RegOpenKeyExW(hive, PCWSTR(sk.as_ptr()), Some(0), KEY_READ, &mut hk);
+        if opened.is_err() {
+            // 键缺失（2/3）按幂等成功，其余（含访问拒绝）如实报读失败
+            return if opened.0 == 2 || opened.0 == 3 { Ok(None) } else { Err(opened.0) };
+        }
+        let vn = to_wide(name);
+        let mut ty = REG_VALUE_TYPE::default();
+        let mut buf = [0u8; 4];
+        let mut size = 4u32;
+        let r = RegQueryValueExW(
+            hk, PCWSTR(vn.as_ptr()), None, Some(&mut ty),
+            Some(buf.as_mut_ptr()), Some(&mut size),
+        );
+        let _ = RegCloseKey(hk);
+        if r == ERROR_FILE_NOT_FOUND {
+            return Ok(None);
+        }
+        if r.is_err() {
+            return Err(r.0);
+        }
+        if ty != REG_DWORD || size != 4 {
+            // 类型异常按读失败处理（不得把别的类型当原值恢复）
+            return Err(1);
+        }
+        Ok(Some(u32::from_le_bytes(buf) as i64))
+    }
+}
 
 // ==================== B3：外设只读查询 ====================
 
@@ -47,42 +84,86 @@ pub(crate) fn backup_stamp() -> String {
     )
 }
 
-/// 顺序写入一组 HKLM 值；后续键失败时回滚已写键，并返回带 win32 码与
-/// `admin_required` 提示的错误。
+/// 顺序写入一组 HKLM 值；后续键失败或**回读不一致**时逆序回滚已写键，
+/// 并返回带 win32 码与 `admin_required` 提示的错误。
 ///
-/// `write_one(subkey, name, value)` 返回 `Err(win32 错误码)`；`read_one` 返回原值
-/// （`None` = 原本不存在）；`restore_one(subkey, name, original)` 把值恢复原状。
+/// `write_one(subkey, name, value)` 只做原生写，返回真实 Win32 成功/失败；
+/// `read_one` 返回三态读结果（`Ok(None)` = 确证缺失，`Err(win32)` = 读不出/类型异常）；
+/// `restore_one(subkey, name, original)` 把值恢复原状并回读确认。
 ///
-/// R5e-L07：旧实现第一个键写成功后第二个键失败，直接返回 Err——第一个键的修改
-/// 已落盘却不回滚，回执也没有 win32 码/权限提示，用户看到的是含糊的「写入失败」。
+/// R5e-L07：旧实现第二个键写成功后第一个键失败，直接返回 Err——第一个键的修改
+/// 已落盘却不回滚，回执也没有 win32 码/权限提示。
+/// R5e-01：写前用三态读取得可还原原值（读不出 ⇒ 停止本批并回滚）；当前键写成功后
+/// **立即纳入回滚集合**，再单独回读；回读失败/不一致时把当前键与前序键一起逆序恢复。
+/// 单项回滚失败仍尝试其余，失败清单并入主错误。
 fn write_peripheral_values(
     targets: &[(&str, &str, &str, i64)],
     mut write_one: impl FnMut(&str, &str, u32) -> Result<(), u32>,
-    mut read_one: impl FnMut(&str, &str) -> Option<i64>,
+    mut read_one: impl FnMut(&str, &str) -> Result<Option<i64>, u32>,
     mut restore_one: impl FnMut(&str, &str, Option<i64>) -> Result<(), u32>,
 ) -> Result<(), String> {
     // (subkey, name, 原值)
     let mut written: Vec<(&str, &str, Option<i64>)> = Vec::new();
     for (_key, subkey, name, value) in targets {
         if *value < 0 { continue; }
-        let original = read_one(subkey, name);
-        if let Err(code) = write_one(subkey, name, *value as u32) {
-            // 回滚已写键（逆序），任一回滚失败都要如实报告。
-            for (w_sub, w_name, orig) in written.iter().rev() {
-                if let Err(rollback_code) = restore_one(w_sub, w_name, *orig) {
-                    return Err(format!(
-                        "写入 {name} 失败（win32 {code}），且回滚 {w_sub}\\{w_name} 也失败（win32 {rollback_code}）"
-                    ));
-                }
+        // 写前三态读：只有确证缺失才记 None；读不出/类型异常 ⇒ 停止本批
+        let original = match read_one(subkey, name) {
+            Ok(orig) => orig,
+            Err(code) => {
+                return rollback_all(&mut written, &mut restore_one, name, code,
+                    "读原值失败");
             }
-            let admin_hint = if code == 5 { "，需要管理员权限" } else { "" };
-            return Err(format!(
-                "写入 {name} 失败（win32 错误 {code}{admin_hint}）"
-            ));
+        };
+        // 原生写：返回真实 Win32 成功或失败
+        if let Err(code) = write_one(subkey, name, *value as u32) {
+            return rollback_all(&mut written, &mut restore_one, name, code, "写入");
         }
+        // 写成功后立即纳入回滚集合
         written.push((subkey, name, original));
+        // 单独回读：失败/不一致 ⇒ 当前键（已在集合中）与前序键一起逆序恢复
+        match read_one(subkey, name) {
+            Ok(Some(actual)) if actual == *value => {}
+            Ok(Some(_)) => {
+                return rollback_all(&mut written, &mut restore_one, name, 1,
+                    "写后回读不一致（策略/重定向改写）");
+            }
+            Ok(None) => {
+                return rollback_all(&mut written, &mut restore_one, name, 1,
+                    "写后回读缺失（策略/重定向改写）");
+            }
+            Err(code) => {
+                return rollback_all(&mut written, &mut restore_one, name, code,
+                    "写后回读失败");
+            }
+        }
     }
     Ok(())
+}
+
+/// 逆序恢复全部已写键，单项失败仍尝试其余；失败清单并入主错误。
+fn rollback_all(
+    written: &mut Vec<(&str, &str, Option<i64>)>,
+    restore_one: &mut impl FnMut(&str, &str, Option<i64>) -> Result<(), u32>,
+    name: &str,
+    code: u32,
+    verb: &str,
+) -> Result<(), String> {
+    let mut failed: Vec<String> = Vec::new();
+    while let Some((w_sub, w_name, orig)) = written.pop() {
+        if let Err(rc) = restore_one(w_sub, w_name, orig) {
+            failed.push(format!("{w_sub}\\{w_name}（win32 {rc}）"));
+        }
+    }
+    let admin_hint = if code == 5 { "，需要管理员权限" } else { "" };
+    if failed.is_empty() {
+        return Err(format!(
+            "{verb} {name}（win32 错误 {code}{admin_hint}）"
+        ));
+    }
+    Err(format!(
+        "{verb} {name}（win32 错误 {code}{admin_hint}），但回滚未全部成功：{}",
+        failed.join("、")
+    ))
 }
 
 /// 外设优化应用（原 PS 时代脚本 peripheral_apply.ps1，已退役；S3）
@@ -171,19 +252,13 @@ pub fn peripheral_apply(options: &Value) -> Result<(), String> {
                 let nm = to_wide(name);
                 let r = RegSetValueExW(hk, PCWSTR(nm.as_ptr()), Some(0), REG_DWORD, Some(&val.to_le_bytes()));
                 let _ = RegCloseKey(hk);
-                if r.is_err() {
-                    return Err(r.0);
-                }
-                // R5e-M01：写后回读——策略/重定向可能把值改成别的数，不能凭 Set 返回成功就报绿。
-                let actual = read_reg_dword_u32_as_i64(HKEY_LOCAL_MACHINE, subkey, name);
-                if actual != Some(val as i64) {
-                    // 用非权限错误码（1 = ERROR_INVALID_FUNCTION）表示回读不一致。
-                    return Err(1);
-                }
-                Ok(())
+                // R5e-01：write_one 只做原生写并返回真实 Win32 成功/失败；
+                // 写后回读由 write_peripheral_values 统一执行（读两遍会消耗注入状态，
+                // 也把「写失败」和「回读失败」混成一个错误码，无法分别回滚）。
+                if r.is_err() { Err(r.0) } else { Ok(()) }
             }
         },
-            |subkey, name| read_reg_dword_u32_as_i64(HKEY_LOCAL_MACHINE, subkey, name),
+            |subkey, name| read_dword_triple(HKEY_LOCAL_MACHINE, subkey, name),
         |subkey, name, original| {
             unsafe {
                 let sk = to_wide(subkey);
@@ -197,10 +272,21 @@ pub fn peripheral_apply(options: &Value) -> Result<(), String> {
                 let nm = to_wide(name);
                 let r = match original {
                     Some(v) => RegSetValueExW(hk, PCWSTR(nm.as_ptr()), Some(0), REG_DWORD, Some(&(v as u32).to_le_bytes())),
-                    None => RegDeleteValueW(hk, PCWSTR(nm.as_ptr())),
+                    None => {
+                        let d = RegDeleteValueW(hk, PCWSTR(nm.as_ptr()));
+                        // 缺值幂等：ERROR_FILE_NOT_FOUND(2)/ERROR_PATH_NOT_FOUND(3) 视为成功
+                        if d.is_ok() || d.0 == 2 || d.0 == 3 { windows::Win32::Foundation::WIN32_ERROR(0) } else { d }
+                    }
                 };
                 let _ = RegCloseKey(hk);
-                if r.is_err() { Err(r.0) } else { Ok(()) }
+                if r.is_err() { return Err(r.0); }
+                // R5e-01：恢复后回读确认（三态口径：不可读不当恢复完成）
+                match read_dword_triple(HKEY_LOCAL_MACHINE, subkey, name) {
+                    Ok(Some(actual)) if Some(actual) == original.map(|v| v as i64) => Ok(()),
+                    Ok(None) if original.is_none() => Ok(()),
+                    Ok(_) => Err(1),
+                    Err(code) => Err(code),
+                }
             }
         },
     )
@@ -538,6 +624,7 @@ mod k11_restore_admit_tests {
 #[cfg(test)]
 mod r5e_l07_tests {
     use super::*;
+    use std::cell::Cell;
 
     /// R5e-L07：第二个键写失败时，第一个键必须被回滚，且错误带 win32 码与
     /// `admin_required` 提示。
@@ -561,7 +648,11 @@ mod r5e_l07_tests {
                 Ok(())
             }
         };
-        let read_one = |_subkey: &str, _name: &str| -> Option<i64> { Some(2) };
+        let reads = Cell::new(0u32);
+        let read_one = |_: &str, _: &str| -> Result<Option<i64>, u32> {
+            let c = reads.get(); reads.set(c + 1);
+            match c { 0 => Ok(Some(2)), 1 => Ok(Some(38)), 2 => Ok(Some(2)), _ => unreachable!() }
+        };
         let restore_one = |subkey: &str, name: &str, original: Option<i64>| -> Result<(), u32> {
             restores.push(format!("{subkey}\\{name}={original:?}"));
             Ok(())
@@ -602,10 +693,15 @@ mod r5e_l07_tests {
         ];
         let mut writes = 0;
         let mut restores = 0;
+        let reads = Cell::new(0u32);
+        let read_one = |_: &str, _: &str| -> Result<Option<i64>, u32> {
+            let c = reads.get(); reads.set(c + 1);
+            match c { 0 | 2 => Ok(Some(2)), 1 => Ok(Some(38)), 3 => Ok(Some(16)), _ => unreachable!() }
+        };
         let result = write_peripheral_values(
             &targets,
             |_, _, _| { writes += 1; Ok(()) },
-            |_, _| Some(2),
+            read_one,
             |_, _, _| { restores += 1; Ok(()) },
         );
         assert!(result.is_ok());
@@ -614,3 +710,144 @@ mod r5e_l07_tests {
     }
 }
 
+/// R5e-01 判红面：写后回读不一致恢复、写前读三态、单项回滚失败仍尝试其余。
+/// 全部走注入闭包（零注册表副作用），与既有 r5e_l07_tests 同风格。
+#[cfg(test)]
+mod r5e_01_readback_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn rec(subkey: &str, name: &str, original: Option<i64>, v: &mut Vec<String>) -> Result<(), u32> {
+        v.push(format!("{subkey}\\{name}={original:?}"));
+        Ok(())
+    }
+
+    /// 写后回读不一致 ⇒ **当前键 + 前序键**一起逆序恢复，且错误点名回读不一致。
+    /// 判红自证：去掉框架写后回读分支（退回旧实现）⇒ 本用例拿到 Ok，红。
+    #[test]
+    fn r5e_01写后回读不一致恢复当前与前序键() {
+        let targets: Vec<(&str, &str, &str, i64)> = vec![
+            ("win32", r"SYSTEM\Control\A", "Win32", 38),
+            ("mouse", r"SYSTEM\Control\B", "Mouse", 16),
+        ];
+        let mut restores: Vec<String> = Vec::new();
+        // 调用序：A写前(2)、A写后(38 OK)、B写前(2)、B写后(999 不一致)
+        let reads = Cell::new(0u32);
+        let read_one = |_: &str, _: &str| -> Result<Option<i64>, u32> {
+            let c = reads.get(); reads.set(c + 1);
+            match c { 0 | 2 => Ok(Some(2)), 1 => Ok(Some(38)), 3 => Ok(Some(999)), _ => unreachable!() }
+        };
+        let err = write_peripheral_values(&targets, |_, _, _| Ok(()), read_one,
+            |s, n, o| rec(s, n, o, &mut restores)).unwrap_err();
+        assert!(err.contains("回读不一致"), "错误必须点名回读不一致：{err}");
+        assert_eq!(
+            restores,
+            vec![
+                r"SYSTEM\Control\B\Mouse=Some(2)",
+                r"SYSTEM\Control\A\Win32=Some(2)",
+            ],
+            "当前键 + 前序键必须逆序恢复：{restores:?}"
+        );
+    }
+
+    /// 写前读「读不出」（Err）⇒ 停止本批、已写键逆序恢复，且不把不可读当原值。
+    /// 判红自证：写前读折回 Option（Err 当 None）⇒ 错误不带 win32 码，红。
+    #[test]
+    fn r5e_01写前读失败停止本批并恢复已写键() {
+        let targets: Vec<(&str, &str, &str, i64)> = vec![
+            ("win32", r"SYSTEM\Control\A", "Win32", 38),
+            ("mouse", r"SYSTEM\Control\B", "Mouse", 16),
+        ];
+        let mut restores: Vec<String> = Vec::new();
+        // A写前(2)、A写后(38 OK)、B写前 Err(5) ⇒ 停止
+        let reads = Cell::new(0u32);
+        let read_one = |_: &str, _: &str| -> Result<Option<i64>, u32> {
+            let c = reads.get(); reads.set(c + 1);
+            match c { 0 => Ok(Some(2)), 1 => Ok(Some(38)), 2 => Err(5), _ => unreachable!() }
+        };
+        let err = write_peripheral_values(&targets, |_, _, _| Ok(()), read_one,
+            |s, n, o| rec(s, n, o, &mut restores)).unwrap_err();
+        assert!(
+            err.contains("读原值失败") && err.contains("win32 错误 5"),
+            "必须带「读原值失败」与 win32 码：{err}"
+        );
+        assert_eq!(restores, vec![r"SYSTEM\Control\A\Win32=Some(2)"], "只恢复已写的第一键");
+    }
+
+    /// 单项回滚失败仍尝试其余：第四键写失败触发三键回滚，第三键回滚失败后
+    /// 第二、第一键仍被尝试，且错误点名失败项。
+    /// 判红自证：回滚循环在首个失败处 return ⇒ 后两键不再恢复，红。
+    #[test]
+    fn r5e_01单项回滚失败仍尝试其余() {
+        let targets: Vec<(&str, &str, &str, i64)> = vec![
+            ("a", r"K\A", "A", 1), ("b", r"K\B", "B", 2),
+            ("c", r"K\C", "C", 3), ("d", r"K\D", "D", 4),
+        ];
+        let mut restores: Vec<String> = Vec::new();
+        let write_one = |_: &str, name: &str, _: u32| -> Result<(), u32> {
+            if name == "D" { Err(5) } else { Ok(()) }
+        };
+        // 每键：写前读(9)、写后读=目标值(1/2/3)
+        let reads = Cell::new(0u32);
+        let read_one = |_: &str, _: &str| -> Result<Option<i64>, u32> {
+            let c = reads.get(); reads.set(c + 1);
+            match c {
+                0 => Ok(Some(9)), 1 => Ok(Some(1)),
+                2 => Ok(Some(9)), 3 => Ok(Some(2)),
+                4 => Ok(Some(9)), 5 => Ok(Some(3)),
+                6 => Ok(Some(9)), _ => unreachable!(),
+            }
+        };
+        let restore_one = |s: &str, n: &str, o: Option<i64>| -> Result<(), u32> {
+            restores.push(format!("{s}\\{n}={o:?}"));
+            if n == "C" { Err(13) } else { Ok(()) }
+        };
+        let err = write_peripheral_values(&targets, write_one, read_one, restore_one).unwrap_err();
+        assert!(err.contains("回滚") && err.contains("win32 13"), "必须点名回滚失败项：{err}");
+        assert_eq!(
+            restores,
+            vec![r"K\C\C=Some(9)", r"K\B\B=Some(9)", r"K\A\A=Some(9)"],
+            "第一键回滚失败后其余键仍要尝试：{restores:?}"
+        );
+    }
+
+    /// value<0 跳过：既不写也不进回滚集合。
+    /// 判红自证：去掉 value<0 跳过 ⇒ 跳过项被写入/回滚，红。
+    #[test]
+    fn r5e_01负值跳过不进回滚集合() {
+        let targets: Vec<(&str, &str, &str, i64)> = vec![
+            ("win32", r"SYSTEM\Control\A", "Win32", -1),
+            ("mouse", r"SYSTEM\Control\B", "Mouse", 16),
+        ];
+        let mut writes = 0;
+        let mut restores: Vec<String> = Vec::new();
+        let err = write_peripheral_values(
+            &targets,
+            |_, _, _| { writes += 1; Ok(()) },
+            |_, _| -> Result<Option<i64>, u32> { Err(5) },
+            |s, n, o| rec(s, n, o, &mut restores),
+        ).unwrap_err();
+        assert_eq!(writes, 0, "第一项 value<0 跳过，第二项写前读失败前不写任何键");
+        assert!(err.contains("读原值失败"));
+        assert!(restores.is_empty(), "跳过项不得进回滚集合：{restores:?}");
+    }
+
+    /// 全成功对照：写后回读都等于目标值时不得回滚。
+    #[test]
+    fn r5e_01全部成功不回滚() {
+        let targets: Vec<(&str, &str, &str, i64)> = vec![
+            ("win32", r"SYSTEM\Control\A", "Win32", 38),
+            ("mouse", r"SYSTEM\Control\B", "Mouse", 16),
+        ];
+        let mut restores: Vec<String> = Vec::new();
+        let reads = Cell::new(0u32);
+        let read_one = |_: &str, _: &str| -> Result<Option<i64>, u32> {
+            let c = reads.get(); reads.set(c + 1);
+            match c { 0 | 2 => Ok(Some(2)), 1 => Ok(Some(38)), 3 => Ok(Some(16)), _ => unreachable!() }
+        };
+        let result = write_peripheral_values(&targets, |_, _, _| Ok(()), read_one,
+            |s, n, o| rec(s, n, o, &mut restores));
+        assert!(result.is_ok(), "{:?}", result.err());
+        assert!(restores.is_empty(), "全部成功不得回滚");
+    }
+}

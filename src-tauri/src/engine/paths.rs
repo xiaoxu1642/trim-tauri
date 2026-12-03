@@ -590,6 +590,86 @@ pub fn data_file_for_read(rel: &str) -> PathBuf {
     legacy_data_dir().join(rel)
 }
 
+/// 跨进程「读-改-写」锁的等待上限（R2a-01）。
+/// 有限等待而不是无限阻塞：清理回写跑在异步 worker 上，等太久会把响应链拖住；
+/// 超时只降级成「这轮回写不算」并留因，清理结果本身不受影响。
+pub(crate) const DATA_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// 跨进程独占锁（R2a-01）。锁的必须是**不会被原子替换的独立锁文件**：
+/// 数据文件走 temp→rename 替换，锁它等于锁一个随时被换掉的 inode，两个实例可能各锁各的。
+///
+/// 锁文件放在当前数据根（写根）内：不进 `MIGRATION_FILES/DIRS`、不叫 `.json`（不会被隔离回收器
+/// 当成配置隔离件），也不在任何裁剪根里。句柄随本结构体 Drop 关闭，Windows 随之释放字节区间锁。
+pub(crate) struct DataFileLock {
+    _file: std::fs::File,
+}
+
+/// 锁文件路径的唯一出口（跟随当前数据根）
+pub(crate) fn data_lock_file(rel: &str) -> PathBuf {
+    app_data_dir().join("locks").join(rel)
+}
+
+/// 取独占锁；争用时按 25ms 间隔重试到 `wait` 上限。锁文件及其父链落在重解析点上时直接拒用，
+/// 避免把锁放进不可信路径。
+pub(crate) fn acquire_data_lock(rel: &str, wait: std::time::Duration) -> Result<DataFileLock, String> {
+    acquire_lock_path(&data_lock_file(rel), wait)
+}
+
+/// [`acquire_data_lock`] 的路径显式版本：测试注入隔离锁路径，生产调用由 rel 推导。
+pub(crate) fn acquire_lock_path(path: &Path, wait: std::time::Duration) -> Result<DataFileLock, String> {
+    let Some(dir) = path.parent() else {
+        return Err("锁文件路径缺少父目录".to_string());
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("创建锁目录失败: {e}"))?;
+    if std::fs::symlink_metadata(dir).map(|m| protect::is_reparse(&m)).unwrap_or(false) {
+        return Err("锁目录是重解析点，拒用".to_string());
+    }
+    if std::fs::symlink_metadata(path).map(|m| protect::is_reparse(&m)).unwrap_or(false) {
+        return Err("锁文件是重解析点，拒用".to_string());
+    }
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .open(path)
+        .map_err(|e| format!("打开锁文件失败（{}）: {e}", path.display()))?;
+    lock_exclusive(&file, wait, path)?;
+    Ok(DataFileLock { _file: file })
+}
+
+#[cfg(windows)]
+fn lock_exclusive(file: &std::fs::File, wait: std::time::Duration, path: &Path) -> Result<(), String> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        LockFileEx, LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LOCK_FILE_FLAGS,
+    };
+    use windows::Win32::System::IO::OVERLAPPED;
+
+    let handle = HANDLE(file.as_raw_handle() as _);
+    // 字节区间由 OVERLAPPED 的偏移决定；重试用同一个偏移即可，区间仍是同一个 1 字节。
+    let mut overlapped = OVERLAPPED::default();
+    let flags = LOCK_FILE_FLAGS(LOCKFILE_EXCLUSIVE_LOCK.0 | LOCKFILE_FAIL_IMMEDIATELY.0);
+    let deadline = std::time::Instant::now() + wait;
+    loop {
+        match unsafe { LockFileEx(handle, flags, None, 1, 0, &mut overlapped) } {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!("锁争用或加锁失败（{}）: {e}", path.display()));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+        }
+    }
+}
+
+/// 非 Windows 构建没有 LockFileEx；生产面只在 Windows，这里退化成不打锁以保编译。
+#[cfg(not(windows))]
+fn lock_exclusive(_file: &std::fs::File, _wait: std::time::Duration, _path: &Path) -> Result<(), String> {
+    Ok(())
+}
+
 pub fn log_dir() -> PathBuf {
     app_data_dir().join("logs")
 }
@@ -857,10 +937,29 @@ pub fn migrate_legacy_once() -> Option<String> {
             ));
         }
         // 目录类：同样「缺失才复制」，失败不阻塞启动。
+        // 学习库是唯一被两个实例并发回写的迁移文件：先从普通目录清单摘出，
+        // 由权威入口在锁下重查、缺失才用原子写发布，避免与刚提交的内容交错覆盖。
+        // 其他文件仍按既有顺序与「缺失才复制」语义迁移，不在本包改动范围内。
+        let dirs_without_learned: Vec<&str> = MIGRATION_DIRS
+            .iter()
+            .copied()
+            .filter(|name| *name != "uninstall")
+            .collect();
+        let mut moved_dirs: Vec<String> = Vec::new();
+        match migrate_learned_dir_locked_into(&target, &legacy) {
+            Ok(true) => moved_dirs.push("uninstall/residue-learned.json(权威锁补位)".to_string()),
+            Ok(false) => {}
+            Err(e) => {
+                failed += 1;
+                crate::engine::log::write_log(
+                    "warn",
+                    &format!("学习库迁移失败（保留标记缺失，下次启动重试）: {e}"),
+                );
+            }
+        }
         // 注意这是**首次启动同步执行**的一次性开销（仅当新目录无 appearance.json 时），
         // fonts/ 可能几十 MB；日志带上目录名与文件数，便于日后排查首启动耗时。
-        let mut moved_dirs: Vec<String> = Vec::new();
-        for name in MIGRATION_DIRS {
+        for name in dirs_without_learned {
             let src = legacy.join(name);
             if !src.is_dir() {
                 continue;
@@ -873,6 +972,22 @@ pub fn migrate_legacy_once() -> Option<String> {
                     crate::engine::log::write_log(
                         "warn",
                         &format!("迁移目录失败（保留标记缺失，下次启动重试）: {}（{e}）", src.display()),
+                    );
+                }
+            }
+        }
+        // uninstall 目录里除学习库外的文件沿用原迁移顺序：先补位学习库，
+        // 再由 copy_dir_missing_only 逐文件复制；已发布的学习库因目标存在会被跳过。
+        let src_uninstall = legacy.join("uninstall");
+        if src_uninstall.is_dir() {
+            let n = std::fs::read_dir(&src_uninstall).map(|r| r.count()).unwrap_or(0);
+            match copy_dir_missing_only(&src_uninstall, &target.join("uninstall")) {
+                Ok(()) => moved_dirs.push(format!("uninstall({n} 项)")),
+                Err(e) => {
+                    failed += 1;
+                    crate::engine::log::write_log(
+                        "warn",
+                        &format!("迁移目录失败（保留标记缺失，下次启动重试）: {}（{e}）", src_uninstall.display()),
                     );
                 }
             }
@@ -900,6 +1015,50 @@ pub fn migrate_legacy_once() -> Option<String> {
     } else {
         Some(notes.join("；"))
     }
+}
+
+/// 学习库迁移（R2a-01）：同一把锁下重查目标，目标仍缺失才从旧根发布内容。
+/// 源文件读错或语义不过按迁移失败留因，留待下次启动重试；不碰其他迁移文件。
+/// 两个根由入参给：lib 单测要拿临时根隔离，生产调用由 [`migrate_learned_dir_once`] 传当前根。
+fn migrate_learned_dir_locked_into(new_root: &Path, legacy_root: &Path) -> Result<bool, String> {
+    let lock_path = new_root.join("locks").join("uninstall").join("residue-learned.lock");
+    let _guard = acquire_lock_path(&lock_path, DATA_LOCK_WAIT)?;
+    let dst = new_root.join("uninstall/residue-learned.json");
+    if dst.exists() {
+        // 新根已有该文件：不覆盖，保持既有迁移口径。
+        return Ok(false);
+    }
+    let src = legacy_root.join("uninstall/residue-learned.json");
+    if !src.is_file() {
+        return Ok(false);
+    }
+    let text = std::fs::read_to_string(&src)
+        .map_err(|e| format!("学习库迁移源读取失败（{}）: {e}", src.display()))?;
+    // 只读校验，不让损坏内容直接发布到新根；失败留因，下次启动重试。
+    validate_learned_text(&text).map_err(|e| format!("学习库迁移源校验失败（{}）: {e}", src.display()))?;
+    if let Some(dir) = dst.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("创建学习库迁移目标目录失败: {e}"))?;
+    }
+    crate::security::atomic_write_file(&dst, text.as_bytes())?;
+    Ok(true)
+}
+
+/// 生产入口：学习库迁移走当前数据根，老根只读兜底。
+pub(crate) fn migrate_learned_dir_once() -> Result<bool, String> {
+    migrate_learned_dir_locked_into(app_data_dir().as_ref(), &legacy_data_dir())
+}
+
+/// 学习库文本校验。本模块不反向依赖 commands 层（check-layering），保留最小结构校验；
+/// 完整字段/签名校验仍由 learned::from_text 在权威入口内执行，迁移只挡明显损坏的内容。
+fn validate_learned_text(text: &str) -> Result<serde_json::Value, String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("JSON 解析失败: {e}"))?;
+    let rules = v.get("rules").and_then(|x| x.as_array()).ok_or("rules 缺失或非数组")?;
+    for r in rules {
+        if r.get("id").and_then(|x| x.as_str()).map(|s| s.is_empty()).unwrap_or(true) {
+            return Err("规则缺少 id".to_string());
+        }
+    }
+    Ok(v)
 }
 
 /// 目录级「缺失才复制」：逐文件递归，已存在的一律跳过（防覆盖用户新数据）
@@ -1640,5 +1799,65 @@ mod tests {
             err.contains(&target.to_string_lossy().into_owned()),
             "留痕必须带路径: {err}"
         );
+    }
+
+    /// R2a-01：锁文件必须与数据文件分离，锁的路径跟随当前数据根。
+    /// 把锁改成锁数据文件本身会在原子替换后失效；把锁固定到老根会让便携实例各锁各的。
+    #[test]
+    fn 学习库锁路径跟随数据根且独立于数据文件() {
+        let lock = data_lock_file("uninstall/residue-learned.lock");
+        assert!(lock.starts_with(app_data_dir().as_path()), "锁文件未跟随当前数据根");
+        assert_ne!(
+            lock,
+            app_data_dir().join("uninstall/residue-learned.json"),
+            "锁文件不能与数据文件同名，否则会被原子替换失效"
+        );
+        assert!(!lock.ends_with(".json"), "锁文件不得伪装成配置，避免被隔离回收器收走");
+    }
+
+    /// R2a-01：同一锁文件必须互斥，互斥失败必须留因。
+    /// 判红方式：把 LockFileEx 去掉或改成恒 Ok，两个守卫都会拿到锁而互不阻塞。
+    #[test]
+    fn 学习库锁同文件互斥且失败留因() {
+        let root = sandbox("learned-lock");
+        let lock_path = root.join("residue-learned.lock");
+        let wait = std::time::Duration::from_secs(1);
+        let first = acquire_lock_path(&lock_path, wait).expect("首次取锁应成功");
+        let second = acquire_lock_path(&lock_path, wait);
+        assert!(second.is_err(), "同一锁文件被第二次独占取到，并发 read-modify-write 失去互斥");
+        drop(first);
+        let third = acquire_lock_path(&lock_path, wait).expect("释放后取锁应成功");
+        drop(third);
+        assert!(
+            std::fs::symlink_metadata(&lock_path).is_ok(),
+            "锁文件未随数据根持久存在，重启后锁会退化为无锁"
+        );
+    }
+
+    /// R2a-01：启动迁移补位必须「同一把锁下、目标仍缺失才发布」，损坏源不得发布。
+    /// 判红方式：去掉锁、或目标已存在仍覆盖，都会破坏并发提交语义。
+    #[test]
+    fn 学习库迁移_锁下重查且损坏源拒发布() {
+        let root = sandbox("learned-migrate");
+        let new_root = root.join("new");
+        let legacy_root = root.join("legacy");
+        std::fs::create_dir_all(&new_root).unwrap();
+        std::fs::create_dir_all(&legacy_root).unwrap();
+        std::fs::create_dir_all(legacy_root.join("uninstall")).unwrap();
+        let valid = r#"{"rulesVersion":1.0,"prov":[{"sourceClass":"本机自采（未签名、未经人工评审）","reviewedAt":""}],"rules":[{"id":"learned-a","displayName":"A","publisher":"","keyPath":"HKCU\\Software\\A","learnedAt":1,"residue":[]}]}"#;
+        std::fs::write(legacy_root.join("uninstall/residue-learned.json"), valid).unwrap();
+        assert!(migrate_learned_dir_locked_into(&new_root, &legacy_root).unwrap(), "合法源应发布到新根");
+        assert_eq!(
+            std::fs::read_to_string(new_root.join("uninstall/residue-learned.json")).unwrap(),
+            valid,
+            "发布内容与源不一致"
+        );
+        // 重查：目标已存在，不再覆盖（模拟另一实例已提交）
+        std::fs::write(new_root.join("uninstall/residue-learned.json"), "{\"rulesVersion\":1.0,\"prov\":[{\"sourceClass\":\"x\",\"reviewedAt\":\"\"}],\"rules\":[]}").unwrap();
+        assert!(!migrate_learned_dir_locked_into(&new_root, &legacy_root).unwrap(), "目标已存在时迁移不应覆盖");
+        // 损坏源拒发布：先移除目标，否则「目标已存在早退」掩盖源校验
+        std::fs::remove_file(new_root.join("uninstall/residue-learned.json")).unwrap();
+        std::fs::write(legacy_root.join("uninstall/residue-learned.json"), "{bad json").unwrap();
+        assert!(migrate_learned_dir_locked_into(&new_root, &legacy_root).is_err(), "损坏源必须拒发布");
     }
 }

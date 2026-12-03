@@ -1,0 +1,346 @@
+{
+  "extras": {
+    "extraSubtree": [
+      "%APPDATA%\\Trim",
+      "C:\\TrimParityExtra\\Data"
+    ],
+    "extraExact": [
+      "%USERPROFILE%\\Desktop",
+      "%USERPROFILE%\\Documents",
+      "%USERPROFILE%\\Downloads"
+    ]
+  },
+  "rootsJson": "{\"subtree\":[\"%APPDATA%\\\\trim\",\"%WINDIR%\\\\system32\\\\config\",\"c:\\\\trimparityextra\\\\data\"],\"exact\":[\"%WINDIR%\",\"%ProgramFiles%\",\"%ProgramFiles(x86)%\",\"%PROGRAMDATA%\",\"%USERPROFILE%\",\"%USERPROFILE%\\\\desktop\",\"%USERPROFILE%\\\\documents\",\"%USERPROFILE%\\\\downloads\",\"%APPDATA%\",\"%LOCALAPPDATA%\"],\"anyDrive\":[\"system volume information\"],\"neverNames\":[\".env\",\".env.*\",\"*.env\",\"id_rsa\",\"id_rsa_sk\",\"id_dsa\",\"id_ecdsa\",\"id_ed25519\",\"id_ed25519_sk\",\"id_ed448\",\"id_x25519\",\"*.pem\",\"*.pfx\",\"*.p12\",\"*.key\",\"*.keystore\",\"*.jks\",\"*.pgp\",\"*.gpg\",\"*.asc\",\"*.kdb\",\"*.kdbx\",\"*.ovpn\",\".htpasswd\",\".netrc\",\".npmrc\",\".pypirc\",\"credentials\",\"credentials.json\",\"authorized_user.json\",\"service_account*.json\",\"*azureprofile.json\",\"terraform.tfstate\",\"terraform.tfstate.*\"]}",
+  "roots": {
+    "subtree": [
+      "%APPDATA%\\trim",
+      "%WINDIR%\\system32\\config",
+      "c:\\trimparityextra\\data"
+    ],
+    "exact": [
+      "%WINDIR%",
+      "%ProgramFiles%",
+      "%ProgramFiles(x86)%",
+      "%PROGRAMDATA%",
+      "%USERPROFILE%",
+      "%USERPROFILE%\\desktop",
+      "%USERPROFILE%\\documents",
+      "%USERPROFILE%\\downloads",
+      "%APPDATA%",
+      "%LOCALAPPDATA%"
+    ],
+    "anyDrive": [
+      "system volume information"
+    ],
+    "neverNames": [
+      ".env",
+      ".env.*",
+      "*.env",
+      "id_rsa",
+      "id_rsa_sk",
+      "id_dsa",
+      "id_ecdsa",
+      "id_ed25519",
+      "id_ed25519_sk",
+      "id_ed448",
+      "id_x25519",
+      "*.pem",
+      "*.pfx",
+      "*.p12",
+      "*.key",
+      "*.keystore",
+      "*.jks",
+      "*.pgp",
+      "*.gpg",
+      "*.asc",
+      "*.kdb",
+      "*.kdbx",
+      "*.ovpn",
+      ".htpasswd",
+      ".netrc",
+      ".npmrc",
+      ".pypirc",
+      "credentials",
+      "credentials.json",
+      "authorized_user.json",
+      "service_account*.json",
+      "*azureprofile.json",
+      "terraform.tfstate",
+      "terraform.tfstate.*"
+    ]
+  },
+  "vectors": [
+    {
+      "p": "",
+      "protected": true
+    },
+    {
+      "p": "   ",
+      "protected": true
+    },
+    {
+      "p": "C:",
+      "protected": true
+    },
+    {
+      "p": "C:\\",
+      "protected": true
+    },
+    {
+      "p": "D:\\",
+      "protected": true
+    },
+    {
+      "p": "%WINDIR%",
+      "protected": true
+    },
+    {
+      "p": "%WINDIR%\\",
+      "protected": true
+    },
+    {
+      "p": "%WINDIR%\\..\\Windows",
+      "protected": true
+    },
+    {
+      "p": "%WINDIR%\\System32\\config",
+      "protected": true
+    },
+    {
+      "p": "%WINDIR%\\System32\\config\\SAM",
+      "protected": true
+    },
+    {
+      "p": "%APPDATA%\\Trim",
+      "protected": true
+    },
+    {
+      "p": "%APPDATA%\\Trim\\cleanup\\custom\\x.json",
+      "protected": true
+    },
+    {
+      "p": "C:\\TrimParityExtra\\Data\\child.txt",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\Desktop",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\Documents",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\Downloads",
+      "protected": true
+    },
+    {
+      "p": "%APPDATA%",
+      "protected": true
+    },
+    {
+      "p": "%LOCALAPPDATA%",
+      "protected": true
+    },
+    {
+      "p": "%ProgramFiles%",
+      "protected": true
+    },
+    {
+      "p": "%ProgramFiles(x86)%",
+      "protected": true
+    },
+    {
+      "p": "%PROGRAMDATA%",
+      "protected": true
+    },
+    {
+      "p": "C:\\System Volume Information",
+      "protected": true
+    },
+    {
+      "p": "C:\\System Volume Information\\foo",
+      "protected": true
+    },
+    {
+      "p": "D:\\System Volume Information\\foo",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\chillsweep-probe.env",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\.ssh\\id_rsa",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\certs\\server.pem",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\.aws\\credentials",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\gcp\\service_account_key.json",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\tf\\terraform.tfstate",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\proj\\.env\\lib\\x.txt",
+      "protected": true
+    },
+    {
+      "p": "%USERPROFILE%\\proj\\environment\\config.json",
+      "protected": false
+    },
+    {
+      "p": "%USERPROFILE%\\proj\\env.local.txt",
+      "protected": false
+    },
+    {
+      "p": "\\\\?\\%WINDIR%\\Temp",
+      "protected": false
+    },
+    {
+      "p": "\\\\srv\\pub\\Windows\\System32",
+      "protected": false
+    },
+    {
+      "p": "\\\\srv\\pub\\cache",
+      "protected": false
+    },
+    {
+      "p": "\\\\?\\UNC\\srv\\pub\\Windows\\System32",
+      "protected": false
+    },
+    {
+      "p": "\\\\?\\UNC\\srv\\pub\\cache",
+      "protected": false
+    },
+    {
+      "p": "//srv/pub/Windows/System32",
+      "protected": false
+    },
+    {
+      "p": "C:\\TrimParityExtra\\Other\\child.txt",
+      "protected": false
+    },
+    {
+      "p": "%WINDIR%\\Prefetch",
+      "protected": false
+    },
+    {
+      "p": "%WINDIR%\\SoftwareDistribution\\Download",
+      "protected": false
+    },
+    {
+      "p": "%WINDIR%\\Logs\\WindowsUpdate",
+      "protected": false
+    },
+    {
+      "p": "%WINDIR%\\System32\\winevt\\Logs",
+      "protected": false
+    },
+    {
+      "p": "%WINDIR%\\System32\\DriverStore\\Temp",
+      "protected": false
+    },
+    {
+      "p": "%WINDIR%\\WinSxS\\Temp",
+      "protected": false
+    },
+    {
+      "p": "%ProgramFiles(x86)%\\Steam\\appcache",
+      "protected": false
+    },
+    {
+      "p": "C:\\$Recycle.Bin",
+      "protected": false
+    },
+    {
+      "p": "%APPDATA%\\Tencent\\QQ",
+      "protected": false
+    },
+    {
+      "p": "%APPDATA%\\Code",
+      "protected": false
+    },
+    {
+      "p": "%USERPROFILE%\\Documents\\xwechat_files\\a\\temp",
+      "protected": false
+    },
+    {
+      "p": "%TEMP%",
+      "protected": false
+    },
+    {
+      "p": "%TEMP%",
+      "protected": false
+    }
+  ],
+  "psVectors": [
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+  ]
+}

@@ -62,6 +62,40 @@ function isFresh(have, want) {
   g.ok('正向对照：比对器正反样本各命中（相同放行 / 不一致判红）');
 }
 
+// ---------- T1b-M02：生成器对已知输入的受控改变必须可见 ----------
+// 旧正控只证 isFresh 自反/反相——「生成结果随输入变化」与「误读旧输出」两种状态
+// 没有被机器看见。本段对每个 build：① 同输入两跑必须逐字节一致（生成确定，旧快照
+// 对拍可信）；② 对再生成的输出做一字节合成篡改，比对链必须判红（手改一字节即被
+// 识别，即「误读旧输出」不会混过）。输入与篡改都在内存合成样本上进行，不改真实工作树。
+{
+  const probeProblems = [];
+  const probes = TARGETS.map((t) => ({ label: t.out, build: t.build }));
+  let deterministic = 0;
+  let tamperCaught = 0;
+  for (const p of probes) {
+    const baseline = p.build();
+    const rerun = p.build();
+    // ① 确定性：同输入两跑逐字节一致
+    if (!isFresh(baseline, rerun)) {
+      probeProblems.push(`${p.label}：同输入两跑输出不一致（生成不确定或基线不可复现）`);
+    } else {
+      deterministic++;
+    }
+    // ② 一字节篡改敏感性：改输出一字节后比对链必须判红（与主断言同一 isFresh）
+    const tampered = baseline.slice(0, -2) + 'x' + baseline.slice(-1);
+    if (!isFresh(tampered, baseline)) {
+      tamperCaught++;
+    } else {
+      probeProblems.push(`${p.label}：输出被改一字节后仍判「新鲜」⇒ 比对链对单字节手改失明`);
+    }
+  }
+  if (probeProblems.length) {
+    g.fail(`T1b-M02 生成器正控失败（确定性 ${deterministic}/${probes.length}、一字节篡改命中 ${tamperCaught}/${probes.length}）：\n  ${probeProblems.join('\n  ')}`);
+  } else {
+    g.ok(`T1b-M02 生成器正控：${probes.length} 件同输入两跑逐字节一致（生成确定）+ 一字节篡改全部判红（${tamperCaught}/${probes.length}）`);
+  }
+}
+
 // ---------- 真仓：逐件产物 ⇄ 生成器导出逐字节比 ----------
 const stale = [];
 for (const { out, build } of TARGETS) {

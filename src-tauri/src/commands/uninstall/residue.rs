@@ -1225,26 +1225,26 @@ pub(super) fn learn_from_deletions(
         );
         return 0;
     }
-    let mut doc = learned::load().unwrap_or_else(learned::empty_doc);
-    let added = learned::learn(&mut doc, &display_name, &publisher, &key_path, &entries, crate::engine::now_ms());
+    let added = match learned::merge_and_save(&display_name, &publisher, &key_path, &entries, crate::engine::now_ms()) {
+        Ok(added) => added,
+        Err(e) => {
+            // 学习是附加价值：锁争用、读异常或写失败只降级成「这次没学到」，
+            // 绝不能把已经成功的清理判成失败；原因在此留痕（内部日志有部分留因，
+            // 但锁争用/写失败的错误由本点统一留因，避免沉默）。
+            log::write_log("warn", &format!("学习库回写失败（本轮清理结果不受影响）: {e}"));
+            0
+        }
+    };
     if added == 0 {
         log::write_log(
             "info",
             &format!(
-                "本机学习库本轮未回写（原因={} 条已删落点全部不过归属/形状判定）: {app_id}",
+                "本机学习库本轮未回写（原因={} 条已删落点全部不过归属/形状判定或权威入口拒绝）: {app_id}",
                 entries.len()
             ),
         );
-        return 0;
     }
-    match learned::save(&doc) {
-        Ok(_) => added,
-        Err(e) => {
-            // 学习是附加价值：写失败只降级成「这次没学到」，绝不能把已经成功的清理判成失败
-            log::write_log("warn", &format!("学习库回写失败（本轮清理结果不受影响）: {e}"));
-            0
-        }
-    }
+    added
 }
 
 /// 残留执行的**单一变更入口**（D3）：变更阶段拿到的就是已判定完的目标。
@@ -1735,22 +1735,31 @@ pub async fn uninstall_residue_execute<R: tauri::Runtime>(
                 _ => None,
             })
             .collect();
-        // 勾了备份：先逐个入包，**入包失败的那一项不删**（与注册表「备份失败不删」同口径）。
-        // 顺序很关键——先打包后删除，反过来就可能出现「文件已进回收站、包里没这条」
+        // 勾了备份：先整组预检 + 逐个入包，**入包失败的那一项不删**（与注册表「备份失败不删」同口径）。
+        // R6b-01：预检失败时整组目标都不入删除列表（父子重叠/同目的地无法确认完整性），
+        // 每项留 skip 原因；顺序仍关键——先打包后删除，反过来就是「文件已进回收站、包里没这条」。
         let paths: Vec<(String, OsString)> = match pack.as_mut() {
             None => paths,
             Some(p) => {
-                let mut keep: Vec<(String, OsString)> = Vec::new();
-                for (k, t) in paths {
-                    match p.add_target(Path::new(&t)) {
-                        Ok(_) => keep.push((k, t)),
-                        Err(e) => {
-                            let s = t.to_string_lossy().to_string();
-                            details.push(detail(&k, &s, "skip", &format!("还原包写入失败，未删除: {e}")));
+                let path_refs: Vec<&Path> = paths.iter().map(|(_, t)| Path::new(t)).collect();
+                if let Err(e) = p.precheck_group(&path_refs) {
+                    for (k, t) in &paths {
+                        details.push(detail(k, &t.to_string_lossy(), "skip", &format!("备份目标重叠/冲突，整组未删除: {e}")));
+                    }
+                    Vec::new()
+                } else {
+                    let mut keep: Vec<(String, OsString)> = Vec::new();
+                    for (k, t) in paths {
+                        match p.add_target(Path::new(&t)) {
+                            Ok(_) => keep.push((k, t)),
+                            Err(e) => {
+                                let s = t.to_string_lossy().to_string();
+                                details.push(detail(&k, &s, "skip", &format!("还原包写入失败，未删除: {e}")));
+                            }
                         }
                     }
+                    keep
                 }
-                keep
             }
         };
         if !paths.is_empty() {
@@ -2050,7 +2059,10 @@ mod p2_residue_tests {
         let del_fn = scan_src
             .find("fn del_item")
             .map(|i| &scan_src[i..])
-            .and_then(|s| s.find("\n}\n").map(|e| &s[..e]))
+            // CRLF 兼容：裸 "\n}\n" 在 Windows 换行的 scan.rs 上恒不命中。
+            .and_then(|s| {
+                s.find("\n}\n").or_else(|| s.find("\r\n}\r\n")).map(|e| &s[..e])
+            })
             .expect("找不到 del_item");
         assert!(del_fn.contains("display_path(path)"), "删除回执必须用 display_path 保留原生分隔符");
         assert!(

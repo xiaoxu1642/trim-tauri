@@ -2223,19 +2223,25 @@
     const rerenderRows = (list) => { if (tbody) tbody.innerHTML = renderRows(list); };
     document.getElementById('btnSyspanelPfAdd')?.addEventListener('click', () => {
       const list = collectPfForm();
-      window.api?.system?.diskList?.().then((resp) => {
-        const drives = (resp && resp.success && Array.isArray(resp.data) ? resp.data : [])
-          .map((d) => String(d).trim().toUpperCase())
-          .filter((d) => /^[A-Z]:$/.test(d));
-        const used = new Set(list.map((e) => String(e.drive || '').trim().toUpperCase()));
-        const next = drives.find((d) => !used.has(d)) || drives[0];
-        if (next) list.push({ drive: next, initialMb: 0, maxMb: 4096 });
-        else window.app?.toast?.('warning', '没有可用的本地卷，请手动填写盘符');
-        rerenderRows(list);
-      }).catch((e) => {
-        window.app?.toast?.('error', '读取卷列表失败：' + ((e && e.message) || e));
-        rerenderRows(list);
-      });
+      // F4c-01：旧写法 `window.api?.system?.diskList?.().then(...)` —— 通道缺席时
+      // `?.()` 直接短路整条链，then/catch 都不执行：按钮点了没反应、也没提示。
+      // 统一走 invokeChannel：同步抛错、异步拒绝、失败回执、通道缺席四种出口都进同一条可见路径。
+      window.app?.invokeChannel?.('system:disk-list')
+        .then((resp) => {
+          if (!resp || !resp.success) throw new Error((resp && resp.message) || '读取卷列表失败');
+          const drives = (Array.isArray(resp.data) ? resp.data : [])
+            .map((d) => String(d).trim().toUpperCase())
+            .filter((d) => /^[A-Z]:$/.test(d));
+          const used = new Set(list.map((e) => String(e.drive || '').trim().toUpperCase()));
+          const next = drives.find((d) => !used.has(d)) || drives[0];
+          if (next) list.push({ drive: next, initialMb: 0, maxMb: 4096 });
+          else window.app?.toast?.('warning', '没有可用的本地卷，请手动填写盘符');
+          rerenderRows(list);
+        })
+        .catch((e) => {
+          window.app?.toast?.('error', '读取卷列表失败：' + ((e && e.message) || e));
+          rerenderRows(list);
+        });
     });
     tbody?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pf-remove]');

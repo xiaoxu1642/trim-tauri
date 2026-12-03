@@ -74,9 +74,76 @@ check(
   strayPageScripts.length ? `未登记：${strayPageScripts.join(', ')}` : '仅 scripts/ 与 vendor/',
 );
 
+// T1h-M01：定位注册点所属 if 块的开括号，向后扫到配对 `}` 取块。
+// 只在块内找 readyState 守卫，外层 decoy 不得遮蔽。
+function findOwnerIfBlock(lines, idx) {
+  // 向上找所属块的开括号行（右→左扫字符：`}` 计入未进块，`{` 在深度 0 处
+  // 即所属块的开括号）。
+  let depth = 0;
+  let openLine = -1;
+  outer: for (let i = idx - 1; i >= 0; i--) {
+    const l = lines[i];
+    for (let j = l.length - 1; j >= 0; j--) {
+      const c = l[j];
+      if (c === '}') depth++;
+      else if (c === '{') {
+        if (depth === 0) { openLine = i; break outer; }
+        depth--;
+      }
+    }
+  }
+  if (openLine < 0) return { ok: false, why: '注册点所属 if 块的开括号没找到' };
+  // 开括号行必须含 `if (...)`：裸块不算守卫。
+  if (!/\bif\s*\(/.test(lines[openLine])) {
+    return { ok: false, why: `注册点所属块不是 if 块：${lines[openLine].trim()}` };
+  }
+  // 从开括号向后扫到配对的 `}`，取完整 if 块（含嵌套）。
+  depth = 0;
+  let endLine = -1;
+  for (let j = openLine; j < lines.length; j++) {
+    const l = lines[j];
+    for (let k = 0; k < l.length; k++) {
+      if (l[k] === '{') depth++;
+      else if (l[k] === '}' && --depth === 0) { endLine = j; break; }
+    }
+    if (endLine >= 0) break;
+  }
+  if (endLine < 0) return { ok: false, why: 'if 块开括号没配平' };
+  return { ok: true, openLine, endLine, block: lines.slice(openLine, endLine + 1).join('\n') };
+}
+
+// T1h-M02：从 else 开括号配平取块，只在块内匹配同一回调。
+// else 必须紧随 if 块的配对 `}`（`} else {` 同行）；else 后紧跟的同名函数声明不在块内。
+function findElseBlock(lines, ifOpenLine, ifEndLine) {
+  // 支持 `} else {` 同行：先查 if 结束行本身，再查下一行。
+  for (let i = ifEndLine; i <= ifEndLine + 1 && i < lines.length; i++) {
+    const m = /\belse\s*\{/.exec(lines[i]);
+    if (!m) continue;
+    // 从 else 的开括号位置开始配平（同行 `} else {` 时不能再把行首 `}` 算一遍）。
+    let depth = 0;
+    let end = -1;
+    const elseCol = m.index + m[0].length - 1; // '{' 的列
+    for (let j = i; j < lines.length; j++) {
+      const l = lines[j];
+      const from = j === i ? elseCol : 0;
+      for (let k = from; k < l.length; k++) {
+        if (l[k] === '{') depth++;
+        else if (l[k] === '}') {
+          depth--;
+          if (depth === 0) { end = j; break; }
+        }
+      }
+      if (end >= 0) break;
+    }
+    if (end < 0) return { ok: false, why: `else 块开括号没配平（else 在第 ${i + 1} 行）` };
+    return { ok: true, start: i, end, block: lines.slice(i, end + 1).join('\n') };
+  }
+  return { ok: false, why: 'if 块结束后没找到紧随的 else 块' };
+}
+
 const bad = [];
 // T1h-L04：注册点计数地板。此前注册点只有个位数命中，写法一变（或清单解析塌陷）
-// 就归零，输出仍是「✓ 均带守卫（或未注册）」。
+// 就归零，输出仍是「✓ 0 个延迟加载脚本均带守卫」。
 // 地板 = 现盘基线（node tools/check-idle-scripts.mjs 现算），少于它说明扫描失明而不是代码变干净。
 const GUARD_SITE_FLOOR = 6;
 let sites = 0;
@@ -94,41 +161,35 @@ for (const rel of files) {
     const idx = code.slice(0, m.index).split('\n').length - 1;
     sites++;
     filesWithSite.add(rel);
-    let guarded = /document\.readyState/.test(lines[idx]); // 单行守卫形态
-    const prev = idx > 0 ? lines[idx - 1] : '';
-    if (!guarded && /document\.readyState/.test(prev) && /\belse\b/.test(lines[idx])) guarded = true;
-    // 向上找所属块的开括号行（右→左扫字符：`}` 计入未进块，`{` 在深度 0 处
-    // 即所属块的开括号），开括号行必须含 readyState 守卫
-    if (!guarded) {
-      let depth = 0;
-      outer: for (let i = idx - 1; i >= 0; i--) {
-        const l = lines[i];
-        for (let j = l.length - 1; j >= 0; j--) {
-          const c = l[j];
-          if (c === '}') depth++;
-          else if (c === '{') {
-            if (depth === 0) {
-              guarded = /document\.readyState\s*(===?|!==)\s*['"]loading['"]/.test(l);
-              break outer;
-            }
-            depth--;
-          }
-        }
-      }
+    // T1h-M01：定位注册点所属 if 块的开括号，从开括号继续向后扫到配对 `}` 取块。
+    // 只在块内找 readyState 守卫，外层 decoy 不得遮蔽。
+    const owner = findOwnerIfBlock(lines, idx);
+    if (!owner.ok || !owner.ok) {
+      bad.push(`${rel}:${idx + 1}（${owner.why}）`);
+      break;
     }
-    const guardWindow = lines.slice(Math.max(0, idx - 8), idx + 6).join('\n');
-    const gm = /document\.readyState\s*(===?|!==)\s*['"]loading['"]/.exec(guardWindow);
+    const guardOk = /document\.readyState\s*===\s*['"]loading['"]/.test(owner.block);
+    if (!guardOk) {
+      bad.push(`${rel}:${idx + 1}（注册点所属 if 块内没找到 readyState === 'loading' 守卫）`);
+      break;
+    }
+    // T1h-M01：裸 if(document.readyState) 无比较符也判红（owner.block 里的比较符必须 ===）。
     const regText = lines.slice(idx, idx + 3).join('\n');
     const cb = /addEventListener\(\s*['"]DOMContentLoaded['"]\s*,\s*([A-Za-z_$][\w$]*)/.exec(regText)?.[1]
       || [...regText.matchAll(/\b([A-Za-z_$][\w$]*)\s*\(/g)]
-        .map((x) => x[1])
+        .map((n) => n[1])
         .find((n) => n !== 'addEventListener' && n !== 'document' && n !== 'function');
-    if (!guarded) {
-      bad.push(`${rel}:${idx + 1}`);
+    // T1h-M02：从 else 开括号配平取块，只在块内匹配同一回调。
+    const elseBlock = findElseBlock(lines, owner.openLine, owner.endLine);
+    if (!elseBlock.ok) {
+      bad.push(`${rel}:${idx + 1}（${elseBlock.why}）`);
       break;
     }
-    if (!gm || gm[1] === '!==' || !cb || !new RegExp(`else[\\s\\S]{0,240}\\b${cb}\\s*\\(`).test(guardWindow)) {
-      bad.push(`${rel}:${idx + 1}（readyState 守卫必须是 === 'loading' 且 else 支调用同一个回调 ${cb || '?'}()）`);
+    // T1h-M02：else 块内必须真的调用同一回调，块内的同名函数声明 `function init(){}`
+    // 不算调用（旧 240 字符窗口会把声明或块外 init() 顶账）。
+    const callbackCallRe = new RegExp(`(?<!function\\s)\\b${cb}\\s*\\(`);
+    if (!cb || !callbackCallRe.test(elseBlock.block)) {
+      bad.push(`${rel}:${idx + 1}（else 块内没调用同一回调 ${cb || '?'}()）`);
       break;
     }
     guardedSites++;
