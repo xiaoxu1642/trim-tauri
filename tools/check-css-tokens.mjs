@@ -758,6 +758,39 @@ function motionTokenViolations(jsText, rel, durationSlowMs, easeStandard) {
   return out;
 }
 
+// ⑥ 通知标量对拍（方案 v2.1 P1）：几何 CSS token ⇄ 两份 JS 常量，上限与默认时长 JS ⇄ JS。
+// 2026-12-07 小旭拍板：双栈自动关闭默认值统一取 TOAST_DEFAULT_MS，两处任一边漂移都判红。
+const TOAST_DEFAULT_MS = 3000;
+function toastGeometryViolations(mainCssText, appJsText, subToastJsText) {
+  const out = [];
+  const css = blankComments(mainCssText);
+  const app = blankJsComments(appJsText);
+  const sub = blankJsComments(subToastJsText);
+  const num = (re, text) => {
+    const m = re.exec(text);
+    return m ? Number(m[1]) : null;
+  };
+  const compare = (label, a, b) => {
+    if (a === null || b === null) out.push(`${label} 解析失败（对拍失明，先修解析源）`);
+    else if (a !== b) out.push(`${label}：${a} ≠ ${b}`);
+  };
+  for (const [token, name] of [['--toast-peek', 'TOAST_PEEK'], ['--toast-h', 'TOAST_H'], ['--toast-gap', 'TOAST_GAP']]) {
+    const cssVal = num(new RegExp(`${token}:\\s*(\\d+)px`), css);
+    const jsVal = (text) => num(new RegExp(`${name}\\s*=\\s*(\\d+)`), text);
+    compare(`app.js: ${name} 与 main.css: ${token}`, jsVal(app), cssVal);
+    compare(`sub-toast.js: ${name} 与 main.css: ${token}`, jsVal(sub), cssVal);
+  }
+  // 上限：CSS 无对应 token，只能 JS ⇄ JS
+  compare('MAX_VISIBLE_TOASTS（app.js 与 sub-toast.js）',
+    num(/MAX_VISIBLE_TOASTS\s*=\s*(\d+)/, app), num(/MAX_VISIBLE_TOASTS\s*=\s*(\d+)/, sub));
+  // 默认关闭时长：主窗函数默认参数 ⇄ 子窗具名常量 ⇄ 拍板值
+  const appDur = num(/function toast\([^)]*duration\s*=\s*(\d+)/, app);
+  const subDur = num(/DEFAULT_AUTO_CLOSE_MS\s*=\s*(\d+)/, sub);
+  compare('toast 默认 duration（app.js 与 sub-toast.js）', appDur, subDur);
+  compare('toast 默认 duration 与拍板值', appDur, TOAST_DEFAULT_MS);
+  return out;
+}
+
 const PX_TO_TOKEN = radiusTokenTable(MAIN_CSS_TEXT);
 const CSS_ENTRIES = cssFiles.map((f) => ({
   rel: f.slice(REPO_ROOT.length + 1).replace(/\\/g, '/'),
@@ -786,6 +819,34 @@ console.log(`CSS 版式：${layoutBad.length ? `${layoutBad.length} 处紧贴写
 for (const v of layoutBad) console.log(`✗ ${v}`);
 console.log(`动效 token 对拍：${motionBad.length ? `${motionBad.length} 处漂移` : '✓ xtable.js 时长/曲线与 token 一致'}`);
 for (const v of motionBad) console.log(`✗ ${v}`);
+
+const toastBad = toastGeometryViolations(
+  MAIN_CSS_TEXT,
+  readFileSync(join(REPO_ROOT, 'src', 'scripts', 'app.js'), 'utf8'),
+  readFileSync(join(REPO_ROOT, 'src', 'scripts', 'sub-toast.js'), 'utf8')
+);
+console.log(`通知标量对拍：${toastBad.length ? `${toastBad.length} 处漂移` : '✓ 几何/上限/默认时长与 main.css 及双栈一致'}`);
+for (const v of toastBad) console.log(`✗ ${v}`);
+
+{
+  const okCss = ':root{--toast-peek:12px;--toast-h:54px;--toast-gap:4px}';
+  const okApp = 'function toast(t, m, duration = 3000) {} const MAX_VISIBLE_TOASTS = 4; const TOAST_PEEK = 12; const TOAST_H = 54; const TOAST_GAP = 4;';
+  const okSub = 'var MAX_VISIBLE_TOASTS = 4; var DEFAULT_AUTO_CLOSE_MS = 3000; var TOAST_PEEK = 12; var TOAST_H = 54; var TOAST_GAP = 4;';
+  const problems = [];
+  const expect = (label, got, want) => {
+    if (got !== want) problems.push(`${label}（期望 ${want}，实得 ${got}）`);
+  };
+  expect('⑥ 几何漂移判红', toastGeometryViolations(okCss, okApp, okSub.replace('TOAST_H = 54', 'TOAST_H = 55')).length > 0, true);
+  expect('⑥ 上限漂移判红', toastGeometryViolations(okCss, okApp, okSub.replace('MAX_VISIBLE_TOASTS = 4', 'MAX_VISIBLE_TOASTS = 6')).length > 0, true);
+  expect('⑥ 默认时长漂移判红', toastGeometryViolations(okCss, okApp, okSub.replace('DEFAULT_AUTO_CLOSE_MS = 3000', 'DEFAULT_AUTO_CLOSE_MS = 4000')).length > 0, true);
+  expect('⑥ 解析不到 token 判红', toastGeometryViolations(':root{}', okApp, okSub).length > 0, true);
+  expect('⑥ 三向一致放行', toastGeometryViolations(okCss, okApp, okSub).length, 0);
+  if (problems.length) {
+    console.error(`✗ 通知标量对拍正向对照失败（恒绿断言视同没写）：\n  ${problems.join('\n  ')}`);
+    process.exit(1);
+  }
+  console.log('✓ 通知标量对拍 5 组正向对照全部命中（几何/上限/时长漂移必红 + 一致放行）');
+}
 
 // 新增判据的正向对照：每条断言「注入违例必红 / 合规必放行」，否则恒绿等于没写。
 {
@@ -1194,7 +1255,7 @@ if (solidBad.length) {
 
 if (
   !bad.length && !radiusBad.length && !curveBad.length && !tripletProblems.length && !colorBad.length
-  && !radiusDupBad.length && !dsLiteralBad.length && !layoutBad.length && !motionBad.length && !solidBad.length
+  && !radiusDupBad.length && !dsLiteralBad.length && !layoutBad.length && !motionBad.length && !toastBad.length && !solidBad.length
 ) {
   console.log('✓ 全部引用的自定义属性都有定义（无静默 fallback、无被丢弃的声明）；硬编码颜色均有登记');
   console.log('✓ 表面实色化防回流与四类表面材质 S1–S8：画布实色 / 同层同色 / 叠加族零回流 / 无死声明 / 弹窗语义表面 / 信息条近实色 / 原生弹窗语义表面 / 壁纸态 L1-L2 地板（含 20 组可判红对照）');

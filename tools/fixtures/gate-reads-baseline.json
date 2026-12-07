@@ -21,7 +21,7 @@
     "check-delete-exits": "373ddfde4760c4bc",
     "check-delete-callsites": "fd8c5fb7da03595d",
     "check-fail-closed": "23812150076bbd2f",
-    "check-system-bin": "9e16802b15736bff",
+    "check-system-bin": "3a71408544608a48",
     "check-residue-rule-contract": "b56b493859a6c912",
     "check-cleanup-rule-contract": "85db8f9978818129",
     "check-scan-rule-diff": "a7cbb014b77a5480",
@@ -31,10 +31,10 @@
     "check-html-contract": "c56ebd2c186e8cce",
     "check-csp-consistency": "28a811b4ade815c8",
     "check-a11y": "eadc44d0f7d3cfa6",
-    "check-native-hygiene": "8df6c7637cd1892a",
+    "check-native-hygiene": "b263445310be7f56",
     "check-handle-lifecycle": "02b1b39a04ac7489",
     "check-comment-coords": "6fff15c052161c3a",
-    "check-css-tokens": "55377493f2a530b0",
+    "check-css-tokens": "88e65455ca533ea0",
     "check-css-hygiene": "30c86d5d7f2a8c1e",
     "check-assets-used": "f37dafbca210ec6d",
     "check-asset-size": "a3904ba3bcd55a1c",
@@ -66,7 +66,7 @@
     "check-cleanup-aggregates": "e3aab132471bba68",
     "check-desc-vs-writes": "f8e29ec92efa21c5",
     "check-elapsed-facts": "f68c4d19a16ce75e",
-    "check-version-sync": "52c5b0be6f4e081b",
+    "check-version-sync": "f8347132931b45b2",
     "check-updater-pubkey": "fd4341f59ac2d84c",
     "check-release-artifacts": "b27145a1a227aff2",
     "check-readme-claims": "142117f9e272d6e6",
@@ -548,5 +548,5 @@
       "M-12"
     ]
   },
-  "bodyHash": "3a564849d2720bdc"
+  "bodyHash": "08e23be771f852cf"
 }

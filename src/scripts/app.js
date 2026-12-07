@@ -628,10 +628,51 @@
   // v3.7.0 议题一：同屏最大可见数。容器无滚动、无 max-height 时，批量任务的 Toast
   // 会一路堆到视口下沿并遮挡内容（实测 8~10 条铺满右缘）。超出上限按 FIFO 挤出最旧的。
   const MAX_VISIBLE_TOASTS = 4;
+  // 堆叠几何：与 main.css 的 --toast-peek / --toast-h / --toast-gap 同值，改一处必须同步另一处。
+  const TOAST_PEEK = 12;
+  const TOAST_H = 54;
+  const TOAST_GAP = 4;
+
+  // 最新卡片在最上（--i=0）；removing 卡片不占位，剩余卡片立即回填。
+  function reindexToasts(container) {
+    const host = container || document.getElementById('toastContainer');
+    if (!host) return;
+    const cards = [...host.querySelectorAll('.toast:not(.removing)')];
+    const expanded = host.classList.contains('is-expanded');
+    cards.forEach((card, i) => card.style.setProperty('--i', String(cards.length - 1 - i)));
+    const height = cards.length
+      ? expanded
+        ? cards.length * TOAST_H + (cards.length - 1) * TOAST_GAP
+        : TOAST_H + (cards.length - 1) * TOAST_PEEK
+      : 0;
+    host.style.height = `${height}px`;
+  }
+
+  function bindToastContainer(container) {
+    if (!container || container.dataset.stackBound === '1') return;
+    container.dataset.stackBound = '1';
+    container.addEventListener('pointerenter', () => {
+      container.classList.add('is-expanded');
+      reindexToasts(container);
+    });
+    container.addEventListener('pointerleave', () => {
+      container.classList.remove('is-expanded');
+      reindexToasts(container);
+    });
+    container.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element) || e.target.closest('.toast-close')) return;
+      const card = e.target.closest('.toast');
+      if (!card || !container.contains(card)) return;
+      const open = card.classList.toggle('expanded');
+      card.setAttribute('aria-expanded', String(open));
+      reindexToasts(container);
+    });
+  }
 
   function toast(type, message, duration = 3000, options = {}) {
     const container = document.getElementById('toastContainer');
     if (!container) return;
+    bindToastContainer(container);
     const icons = {
       success: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/></svg>',
       error: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.47 2 2 6.47 2 12s4.47 10 10 10 10-4.47 10-10S17.53 2 12 2zm5 13.59L15.59 17 12 13.41 8.41 17 7 15.59 10.59 12 7 8.41 8.41 7 12 10.59 15.59 7 17 8.41 13.41 12 17 15.59z"/></svg>',
@@ -641,6 +682,7 @@
 
     const el = document.createElement('div');
     el.className = `toast ${type}${options.guide ? ' toast-guide' : ''}`;
+    el.setAttribute('aria-expanded', 'false');
     const sourcePage = document.querySelector('.page.active')?.id || '';
     if (sourcePage) el.dataset.sourcePage = sourcePage;
     const messageHtml = escapeHtml(message).replace(/\n/g, '<br>');
@@ -653,6 +695,7 @@
       ${options.closable ? '<button class="toast-close" type="button" aria-label="关闭通知" data-tip="关闭">&times;</button>' : ''}
     `;
     container.appendChild(el);
+    reindexToasts(container);
 
     let removeTimer;
     // F3-L15：pinned 条目（进度 Toast）常驻，普通提示的 FIFO 挤出不得动它。
@@ -663,6 +706,8 @@
       if (i > -1) activeToasts.splice(i, 1);
       if (el.classList.contains('removing')) return;
       el.classList.add('removing');
+      el.setAttribute('aria-expanded', 'false');
+      reindexToasts(container);
       // v3.5.1 动效审查 H4：出场动画 --duration-base 为 220ms，原先 200ms 就移除节点，
       // 尾巴被硬切；延到 260ms 留出余量（reduced-motion 下动画只剩 0.01ms，不影响）。
       setTimeout(() => el.remove(), 260);

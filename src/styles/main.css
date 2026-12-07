@@ -1,5 +1,5 @@
 /* Trim - Windows 11 Fluent Design 样式表
-   特性：Mica 背景、Acrylic 模糊、Segoe UI Variable、流畅动画 */
+   特性：Mica 背景、Acrylic 模糊、Segoe UI Variable */
 
 /* ---------- 内嵌字体：MiSans 已于 2026-10-14 整链移除（小旭裁定）----------
    移除理由与数字：`MiSansVF.ttf` 单文件 20,093,424 B，占 src/assets 的 92.94%、
@@ -2103,24 +2103,31 @@ select.field-input { cursor: pointer; appearance: auto; }
 .toast-progress-fill.failed { background: var(--danger); }
 
 /* 通知 Toast */
-/* 2026-10-15 用户裁定：顶部居中、从上往下弹出（原右上角会遮住页面右上角按钮）。 */
+/* 2026-10-15 用户裁定：顶部居中、从上往下弹出（原右上角会遮住页面右上角按钮）。
+   2026-12-07 消息堆叠：卡片绝对定位层叠，hover 展开成列表；背景/描边/alpha 一律不动。 */
 .toast-container {
   position: fixed;
   top: 60px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 10001;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
   pointer-events: none;
-  /* v3.7.0 议题一：条数异常时（渲染层 FIFO 护栏之外的极端情况）不得溢出视口下沿 */
+  /* 几何参数与 app.js 的 TOAST_PEEK/TOAST_H/TOAST_GAP 同值，改一处必须同步另一处。 */
+  --toast-peek: 12px;
+  --toast-h: 54px;
+  --toast-gap: 4px;
+  /* 高度由 JS 按可见条数与展开态写入；过渡时长与卡片位移保持一致（见下方 transition）。 */
+  height: 0;
   max-height: calc(100vh - 80px);
-  overflow: hidden;
+  transition: height 350ms var(--ease-standard);
 }
 
 .toast {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2132,13 +2139,32 @@ select.field-input { cursor: pointer; appearance: auto; }
   font-size: var(--fs-secondary);
   min-width: 240px;
   max-width: 360px;
-  animation: toastSlideIn var(--duration-base) var(--ease-emphasized);
+  transform: translateY(calc(var(--i, 0) * var(--toast-peek))) scale(calc(1 - var(--i, 0) * 0.045));
+  transform-origin: top center;
+  z-index: calc(10 - var(--i, 0));
+  transition: transform 350ms var(--ease-standard), opacity 350ms var(--ease-standard);
+  animation: toastFadeIn var(--duration-base) var(--ease-emphasized);
   pointer-events: auto;
 }
-.toast.removing {
-  animation: toastSlideOut var(--duration-base) var(--ease-emphasized) forwards;
+.toast-container.is-expanded .toast {
+  transform: translateY(calc(var(--i, 0) * (var(--toast-h) + var(--toast-gap)))) scale(1);
 }
-
+.toast.removing {
+  opacity: 0;
+  animation: none;
+}
+.toast-message {
+  flex: 1;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+.toast.expanded .toast-message,
+.toast-guide .toast-message {
+  -webkit-line-clamp: unset;
+}
 .toast.success { border-left: 3px solid var(--success); }
 .toast.error { border-left: 3px solid var(--danger); }
 .toast.warning { border-left: 3px solid var(--warning); }
@@ -2154,10 +2180,6 @@ select.field-input { cursor: pointer; appearance: auto; }
 .toast.warning .toast-icon { color: var(--warning); }
 .toast.info .toast-icon { color: var(--info); }
 
-.toast-message {
-  flex: 1;
-  line-height: 1.4;
-}
 .toast-guide {
   align-items: flex-start;
   width: min(520px, calc(100vw - 48px));
@@ -2181,16 +2203,9 @@ select.field-input { cursor: pointer; appearance: auto; }
 }
 .toast-close:hover { background: var(--toast-surface-solid); color: var(--fg-primary); }
 
-@keyframes toastSlideIn {
-  from { transform: translateY(-120%); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-@keyframes toastSlideOut {
-  /* v3.5.1 动效审查 H4：原先只有 to 帧，隐式 from 取「未动画的计算态」——
-     入场途中被关闭时动画被整体替换，元素会先瞬跳回 translateY(0) 再滑出。
-     2026-10-15：方向随容器改顶部居中——从上滑入、往上收回。 */
-  from { transform: translateY(0); opacity: 1; }
-  to { transform: translateY(-120%); opacity: 0; }
+@keyframes toastFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* 模态对话框：已统一为 .usage-backdrop > .usage-modal 三段式
@@ -5952,7 +5967,7 @@ body.bg-image-on .layout {
   body:not(.splash-live) .splash-overlay.entering .splash-vignette { transition: none; }
 }
 /* 启动页补充：落位期间隐藏真实标题栏品牌（:has 由 Electron 44 Chromium 支持），
-   splash.js 在 FLIP 结束时给 #splash 加 .finished 并移除节点，品牌同步显现，视觉无缝 */
+   splash.js 在 FLIP 结束时给 #splash 加 .finished 并移除节点，品牌同步显现 */
 body:has(.splash-overlay:not(.finished)) .titlebar-title { visibility: hidden; }
 
 /* 极光琉璃 B-P3 · 开场升级（方案 §3.3「描边 LOGO 绘制 → 渐变字揭示 → 进度条 → 缩放退场」）

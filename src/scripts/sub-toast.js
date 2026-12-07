@@ -6,7 +6,7 @@
 // 各窗的 toast() 只剩一行薄委托。两种形态：
 //   hintLine：写入窗内既有提示行宿主，按 type 染 token 色，5 秒后内容未变则清空
 //             （models-window / process-manager-window 范式）；
-//   stack   ：.toast-container + .toast 堆叠，4 秒自动退场（复用 main.css 既有的
+//   stack   ：.toast-container + .toast 堆叠，按 DEFAULT_AUTO_CLOSE_MS 自动退场（复用 main.css 既有的
 //             .toast-container / .toast 件，宿主容器懒创建）。
 // 全部 textContent 写入、颜色走 main.css token，与主窗 window.app.toast 口径一致。
 // 加载序：本文件必须在各窗主脚本之前（与 ds.js 同层，由三份子窗 HTML 显式挂载；
@@ -20,11 +20,62 @@
   // 子窗原先无上限，一批并行失败会把窗口压成一整列提示。超出的对最旧一条走退场动画。
   var MAX_VISIBLE_TOASTS = 4;
   var EXIT_MS = 300;
+  // 与主窗 app.js 的 toast 默认 duration 同口径（P1 门禁 check-css-tokens.mjs 对拍）
+  var DEFAULT_AUTO_CLOSE_MS = 3000;
+  // 与 main.css 的 --toast-peek/h/gap 同口径
+  var TOAST_PEEK = 12;
+  var TOAST_H = 54;
+  var TOAST_GAP = 4;
   var hintToken = 0;
   var stackToken = 0;
 
+  function reindexToasts(host) {
+    // 逐条删选而非 querySelectorAll：子窗桩/真机都不依赖选择器引擎差异
+    var cards = [];
+    Array.prototype.forEach.call(host.children, function (child) {
+      if (child.classList && !child.classList.contains('removing') && child.classList.contains('toast')) cards.push(child);
+    });
+    var expanded = host.classList.contains('is-expanded');
+    // 最新一条在最上（--i=0）：DOM 顺序是从旧到新，索引必须反向赋
+    for (var i = 0; i < cards.length; i++) cards[i].style.setProperty('--i', String(cards.length - 1 - i));
+    // 宿主高度只按 is-expanded 与条数算；.expanded 单卡只放宽文案，不改绝对定位
+    if (!cards.length) {
+      host.style.height = '0px';
+      return;
+    }
+    if (expanded) {
+      host.style.height = (cards.length * TOAST_H + (cards.length - 1) * TOAST_GAP) + 'px';
+    } else {
+      host.style.height = (TOAST_H + (cards.length - 1) * TOAST_PEEK) + 'px';
+    }
+  }
+
+  // 懒创建时只绑一次：宿主被后续 stack 调用复用，不重复注册
+  function bindHost(host) {
+    host.addEventListener('pointerenter', function () {
+      host.classList.add('is-expanded');
+      reindexToasts(host);
+    });
+    host.addEventListener('pointerleave', function () {
+      host.classList.remove('is-expanded');
+      reindexToasts(host);
+    });
+    host.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || !target.closest) return;
+      // 关闭按钮（当前 subToast 无 close，留判断防将来加）不触发展开
+      if (target.closest('.toast-close')) return;
+      var toast = target.closest('.toast');
+      if (!toast || !host.contains(toast)) return;
+      var expanded = toast.classList.toggle('expanded');
+      toast.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      reindexToasts(host);
+    });
+  }
+
   function retire(el) {
     if (!el || el.classList.contains('removing')) return;
+    clearTimeout(el.__trimTimer);
     el.classList.add('removing');
     setTimeout(function () { el.remove(); }, EXIT_MS);
   }
@@ -68,6 +119,7 @@
       host.setAttribute('role', 'status');
       host.setAttribute('aria-live', 'polite');
       host.setAttribute('aria-atomic', 'false');
+      bindHost(host);
       document.body.appendChild(host);
     }
     var existing = null;
@@ -78,9 +130,11 @@
     if (existing) {
       existing.dataset.trimSubToastToken = String(token);
       trim(host);
-      setTimeout(function () {
+      reindexToasts(host);
+      clearTimeout(existing.__trimTimer);
+      existing.__trimTimer = setTimeout(function () {
         if (existing.dataset.trimSubToastToken === String(token)) retire(existing);
-      }, 4000);
+      }, DEFAULT_AUTO_CLOSE_MS);
       return;
     }
     var el = document.createElement('div');
@@ -88,6 +142,7 @@
     if (el.dataset) {
       el.dataset.trimSubToastMessage = String(message);
       el.dataset.trimSubToastToken = String(token);
+      el.setAttribute('aria-expanded', 'false');
     }
     var text = document.createElement('div');
     text.className = 'toast-message';
@@ -95,9 +150,16 @@
     el.appendChild(text);
     host.appendChild(el);
     trim(host);
-    setTimeout(function () {
+    reindexToasts(host);
+    el.__trimTimer = setTimeout(function () {
       if (el.dataset.trimSubToastToken === String(token)) retire(el);
-    }, 4000);
+    }, DEFAULT_AUTO_CLOSE_MS);
+    // v3.7.0 同口径：悬停暂停退场、移出后续计 —— 读长文案不该被计时器抽走
+    el.addEventListener('pointerenter', function () { clearTimeout(el.__trimTimer); });
+    el.addEventListener('pointerleave', function () {
+      clearTimeout(el.__trimTimer);
+      el.__trimTimer = setTimeout(function () { retire(el); }, 1500);
+    });
   }
 
   window.subToast = { hintLine: hintLine, stack: stack };
