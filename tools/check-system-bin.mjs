@@ -25,49 +25,16 @@ import { REPO_ROOT } from './ps-origin.mjs';
 import { walkRs } from './lib/fs-walk.mjs';
 import { gate } from './lib/gate.mjs';
 import { blankNonCode, splitFunctions } from './lib/src-scan.mjs';
+import { stripCfgTest } from './lib/strip-cfg-test.mjs';
 
 // 精确切「生产段」：只剔除 `#[cfg(test)] mod X { … }` 测试模块块，保留其它所有
 // 生产代码（含位于首个 `#[cfg(test)]` 之前的 const / fn 测试项之后的生产段）。
 // 与 check-native-hygiene 的 N15 `stripTestModules` 同口径——按花括号配平识别块，
 // 遇到 `#[cfg(test)] mod X;`（外部模块声明）立即停。不能用 `split('#[cfg(test)]')[0]`
 // 按首个截断，否则 src-tauri/src/engine/native/startup.rs:899 的 `#[cfg(test)] const` 之后两千多行生产代码整段脱网。
+// v2-T1：切分逻辑抽到 tools/lib/strip-cfg-test.mjs 单一真源，本门禁只传自己的参数。
 function stripTestMods(src) {
-  const lines = src.split('\n');
-  const out = [];
-  let skipping = false;
-  let depth = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!skipping && /^\s*#\[cfg\(test\)\]\s*$/.test(line)) {
-      let j = i + 1;
-      while (j < lines.length && lines[j].trim() === '') j++;
-      if (j < lines.length && /^\s*(?:pub\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]*\s*\{/.test(lines[j])) {
-        skipping = true;
-        depth = 0;
-        out.push('');
-        continue;
-      }
-      if (j < lines.length && /^\s*(?:pub\s+)?mod\s+[A-Za-z_][A-Za-z0-9_]*\s*;/.test(lines[j])) {
-        break;
-      }
-    }
-    if (skipping) {
-      for (const ch of line) {
-        if (ch === '{') depth++;
-        else if (ch === '}') {
-          depth--;
-          if (depth === 0) {
-            skipping = false;
-            break;
-          }
-        }
-      }
-      out.push('');
-      continue;
-    }
-    out.push(line);
-  }
-  return out.join('\n');
+  return stripCfgTest(src);
 }
 
 const SRC = join(REPO_ROOT, 'src-tauri', 'src');

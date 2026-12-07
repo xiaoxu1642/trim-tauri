@@ -35,6 +35,7 @@ import { walkRs } from './lib/fs-walk.mjs';
 import { blankNonCode } from './lib/src-scan.mjs';
 import { gate } from './lib/gate.mjs';
 import { handleApiRe } from './lib/rust-parse.mjs';
+import { stripCfgTest } from './lib/strip-cfg-test.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ROOTS = [join(ROOT, 'src-tauri', 'src'), join(ROOT, 'native-scanner', 'src')];
@@ -789,45 +790,10 @@ const SYMLINK_ALLOW = [
 //  (b) `mod` 可见性覆盖 `pub(super)/pub(crate)/pub(in path)`——否则 `pub(super) mod …`
 //      测试模块（如 appx.rs 的 uninstall_appx_tests）不被切除，其断言被误算进生产面。
 //      TEST_MOD_VIS 见文件顶部模块级常量（提升为避免 TDZ：N7 在 stripTestModules 定义前调用它）。
+// v2-T1：切分逻辑抽到 tools/lib/strip-cfg-test.mjs 单一真源，本门禁只传自己的参数。
+// function 声明保留提升语义：N7 在 TEST_MOD_VIS 下方定义前已通过 stripRustProduction 调用。
 function stripTestModules(src) {
-  if (/^\s*#!\[cfg\(test\)\]/m.test(src)) return '';
-  const lines = src.split('\n');
-  const out = [];
-  let skipping = false;
-  let depth = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (!skipping && /^\s*#\[cfg\(test\)\]\s*$/.test(line)) {
-      let j = i + 1;
-      while (j < lines.length && lines[j].trim() === '') j++;
-      if (j < lines.length && new RegExp(`^\\s*${TEST_MOD_VIS.source}mod\\s+[A-Za-z_][A-Za-z0-9_]*\\s*\\{`).test(lines[j])) {
-        skipping = true;
-        depth = 0;
-        out.push('');
-        continue;
-      }
-      if (j < lines.length && new RegExp(`^\\s*${TEST_MOD_VIS.source}mod\\s+[A-Za-z_][A-Za-z0-9_]*\\s*;`).test(lines[j])) {
-        // 外部测试模块（`#[cfg(test)] mod contract_tests;`）：其后没有生产代码。
-        break;
-      }
-    }
-    if (skipping) {
-      for (const ch of line) {
-        if (ch === '{') depth++;
-        else if (ch === '}') {
-          depth--;
-          if (depth === 0) {
-            skipping = false;
-            break;
-          }
-        }
-      }
-      out.push('');
-      continue;
-    }
-    out.push(line);
-  }
-  return out.join('\n');
+  return stripCfgTest(src, { wholeFileGuard: true, modVis: TEST_MOD_VIS.source });
 }
 {
   const sample = 'let x = ent.file_type().map(|t| t.is_symlink());';
