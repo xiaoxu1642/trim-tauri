@@ -1755,18 +1755,8 @@
   border-top: 1px solid var(--border-subtle);
 }
 .maint-detail-ai-hint { font-size: calc(11.5px*var(--font-size-scale,1)); line-height: 1.6; color: var(--fg-tertiary); }
-.maint-card-icon {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--radius-btn);
-  color: var(--fg-secondary);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);
-}
-/* 内存清理区域行图标块：与 maint-card-icon 同参数（v3.2.0 卡片统一） */
+/* 维护卡片与内存清理区域行图标块同参数（v3.2.0 卡片统一） */
+.maint-card-icon,
 .mem-region-icon {
   flex: 0 0 auto;
   display: inline-flex;

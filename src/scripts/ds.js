@@ -56,7 +56,6 @@
 
   // ---------- ① Badge ----------
   // 语义类型 → ds.css 变体类；文本经 textContent/转义，防注入。
-  // v7-F1b-L03：`dotless` 旋钮已退役——除本文件签名外零调用方，ds.css 也无对应规则。
   const BADGE_VARIANT = {
     ok: 'ok', success: 'ok',
     warn: 'warn', warning: 'warn',
@@ -483,7 +482,6 @@
   ds.skeletonRows = skeletonRows;
   ds.accordion = { enhance: accordionEnhance };
   ds.focusTrap = focusTrap;
-  ds.hWheel = hWheel;
 
   // ---------- ⑫ react-select 共用控件层（ds.ui） ----------
   // 薄工厂：DOM 出口返回节点，HTML 出口返回静态标记；两者共用同一取值与状态规则。
@@ -792,7 +790,6 @@
   }
 
   installErrorGuard();
-  ds.installErrorGuard = installErrorGuard;         // 供未来新增窗口显式调用（幂等）
 
   // 自动初始化（裸 range 接管 + 横向滚动容器滚轮映射）
   const boot = () => { initSliders(document); hWheelAll(document); };
@@ -880,67 +877,6 @@
     host.dataset.dsSlid = '1';
   }
   ds.slideInList = slideInList;
-
-  /**
-   * C-W3 / A3-L02：分段栏键盘与 ARIA 桩。
-   * 调用形态：ds.bindTablist(nav, { panelSelector: '[data-tab-panel]' })。
-   * tab 必须有 id，静态 tab 在 HTML 补 aria-controls；panelSelector 缺省为空时
-   * 只做 roving tabindex、方向键与 aria-selected 同步，panel 状态仍归页面主控。
-   */
-  function bindTablist(nav, { panelSelector } = {}) {
-    if (!nav) return;
-    if (nav.__dsTablist) return;
-    nav.__dsTablist = true;
-    const tabs = () => Array.from(nav.querySelectorAll('[role="tab"]'));
-    const panels = () => {
-      if (!panelSelector) return [];
-      return Array.from(document.querySelectorAll(panelSelector)).filter(p => p.id);
-    };
-    const select = (tab, focus) => {
-      if (!tab) return;
-      tabs().forEach(t => {
-        const on = t === tab;
-        t.classList.toggle('active', on);
-        t.setAttribute('aria-selected', on ? 'true' : 'false');
-        t.tabIndex = on ? 0 : -1;
-      });
-      const targetId = tab.getAttribute('aria-controls');
-      panels().forEach(p => {
-        const on = !!targetId && p.id === targetId;
-        p.classList.toggle('active', on);
-        p.setAttribute('aria-hidden', on ? 'false' : 'true');
-      });
-      if (focus) tab.focus();
-    };
-    const focusAt = (index) => {
-      const items = tabs();
-      if (!items.length) return;
-      const next = items[(index + items.length) % items.length];
-      select(next, true);
-    };
-    nav.addEventListener('keydown', (e) => {
-      const items = tabs();
-      const current = items.indexOf(document.activeElement);
-      if (current < 0) return;
-      if (e.key === 'ArrowLeft') { e.preventDefault(); focusAt(current - 1); }
-      else if (e.key === 'ArrowRight') { e.preventDefault(); focusAt(current + 1); }
-      else if (e.key === 'Home') { e.preventDefault(); focusAt(0); }
-      else if (e.key === 'End') { e.preventDefault(); focusAt(items.length - 1); }
-    });
-    nav.addEventListener('click', (e) => {
-      const tab = e.target && e.target.closest ? e.target.closest('[role="tab"]') : null;
-      if (!tab || !nav.contains(tab)) return;
-      select(tab, false);
-    });
-    tabs().forEach((tab, index) => {
-      if (!tab.id) tab.id = 'ds-tab-' + (index + 1);
-      tab.tabIndex = tab.classList.contains('active') ? 0 : -1;
-      if (!tab.hasAttribute('aria-controls')) tab.setAttribute('aria-controls', tab.id);
-    });
-    const active = tabs().find(tab => tab.classList.contains('active')) || tabs()[0];
-    if (active) select(active, false);
-  }
-  ds.bindTablist = bindTablist;
 
   /**
    * P3-1（可达性）：`span/div.checkbox` 伪装控件的键盘激活。
