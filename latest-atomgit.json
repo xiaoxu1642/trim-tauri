@@ -1,15 +1,15 @@
 {
-  "version": "0.9.17",
-  "notes": "## 版本 0.9.17（2026-12-04 全仓修复 v2 落地与性能复证）\n\n> 本版做三件事：把全仓审查 v2 方案五期条目一次落地，修门禁自身的三处假绿，顺带复证动效与列表性能无回归。\n\n① **学习库与还原包一致性**：学习库跨写者一致性（R2a-01）改为单一写入口，杜绝并发写者各写各的；还原包（R6b-01）批次号目录冲突时保留已有包不再覆盖，同一批内目的地重复 / 父子重叠 / ZIP 键冲突在写字节前拦截。\n\n② **门禁三处假绿修复**：`channel-map` 的 alias 收集改为走收集路径而非全文匹配；`ps-callsites` 的 CRLF 行偏移按实际分隔符宽度计算（旧实现恒按单字节累加，越往后偏移越错）；`positive-controls` 的 emit 模式补整节 SKIP，不再自锁。U8 契约锚点改走模块表。\n\n③ **扫描口径与回执诚实度**：原生写后回读（P3-A）、退出作业回执（P3-B）、隐藏目录口径统一（N1a）、扫描深度上限 64 停钻并 warn 一次（N1b，摘要带 `depthTruncated`）；前端可见回执六条、全局异常兜底与 Tooltip、aurora reduced-motion、overview 强刷、finder 下钻闸门、optimizer 码表、syspanel 卷列表、residue 跳过回执同步。\n\n本版验证：真实 release 构建（`trim-tauri.exe` 27758080 B）+ CDP 复证——切页入场 52–527ms（12-01 基线 673–756ms）、全页零长任务（基线有 100–118ms）、滚动 p50 4.2ms 与基线持平、唯一长任务 65ms 低于基线。长任务 / 强制回流 / 切页时长三项均优于或持平基线，无回归。未做人工慢放手感目检、OS 真指针 hover 与四窗提示落点多机目检。",
-  "pub_date": "2026-12-03T18:04:44Z",
-  "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.17/attach_files/Trim_0.9.17_x64-setup.exe/download",
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEkwOS9GekI3ZVBhckRGby96N3Q3R2Yrb205aEJ4b0VHOWprTkg3amxQUFRyM0g5NmdCZlRYb0FHRUNYbGVjOUJDWGZuaUl4U3ZTK3dOOFdEMkhsaHdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzIwODQ0CWZpbGU6VHJpbV8wLjkuMTdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNwpacVlmYVZ4N2YzSFVybWo4ZklXNmJrZlFjcXkzQ0hkZ0ZUVmh5R2pMcVZIaDNyQ09Qa0t5Mm9wcEtjVlFkL21GcldibFdBMXNBRWxUcXN6eGFyMDlEdz09Cg==",
-  "sha256": "52be23be5ea3bb5c93e224d69f5c66cfc0cc1185be9e9f088265501d881ade91",
+  "version": "0.9.18",
+  "notes": "## 版本 0.9.18（2026-12-08 通知堆叠与双栈对齐）\n\n> 本版做两件事：主窗与三个子窗的提示改成堆叠卡片；子窗提示补齐悬停暂停、自动关闭默认值统一。\n\n① **提示改为堆叠卡片**：原先批量任务的提示会一条压一条铺满窗口上沿。现在收起态只露出每条卡片的顶部一条边，几张叠在一起；鼠标移上去展开成列表，点单张卡片展开全文；同屏最多留 4 条，超出的按先来先走退场，进度类常驻提示不参与挤出。\n\n② **子窗提示与主窗对齐**：大模型管理、进程管理、残留清理三个子窗的提示此前只做到堆叠，没有悬停暂停——读长文案读到一半会消失。现在子窗和主窗一样：悬停期间不计时，移出后 1.5 秒续上退场；自动关闭默认值由子窗原先的 4 秒统一为主窗的 3 秒（调用方显式传的长时长不受影响）。\n\n③ **通知标量接入对拍门禁**：卡片露边高度、卡高、间距三组几何值、同屏上限与默认关闭时长，此前分别写在 `main.css` 与两份 JS 里，靠注释提醒同步；现在由 `check-css-tokens` 三向对拍，任一处改漏立即判红，含 5 组正反样本。\n\n本版未做的验证（如实标注）：真机 CDP 事件级取证只走了大模型管理这一个子窗（悬停 4.5 秒不消失、移出后 1.5 秒续计、默认 3 秒退场、去重续计均通过），进程管理与残留清理两个子窗共用同一份脚本，未逐窗复跑；OS 级真指针 hover 未人工目检。",
+  "pub_date": "2026-12-07T16:53:09Z",
+  "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.18/attach_files/Trim_0.9.18_x64-setup.exe/download",
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEQzckU2UXVoMml1TFZGb1Q0dDFWUVFuNVBLTGpIM0VnWUtPeFVsSUk1MDZsTEVFOFhSeTJ0TmVTVUpMVnJSZnNjUTB5aGljNVdMSTB2bkZKVFc4QndRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjYyMzMyCWZpbGU6VHJpbV8wLjkuMThfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xOApIczNnS0J0ZGp3bStYUmR3NWVRbFd6MEJibVZlYWk1OW84YW1BR3JMakRwaXo3ZXpXbjVpZGJNMFFlUHNwVlhTT25SS3ZHYW1TU0M2ZDc5TVlxaWRCdz09Cg==",
+  "sha256": "d3a802a22a9c26a0ca099bdf613d87c8945b79bcbeaa399148015beb90306953",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.17/attach_files/Trim_0.9.17_x64-setup.exe/download",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEkwOS9GekI3ZVBhckRGby96N3Q3R2Yrb205aEJ4b0VHOWprTkg3amxQUFRyM0g5NmdCZlRYb0FHRUNYbGVjOUJDWGZuaUl4U3ZTK3dOOFdEMkhsaHdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzIwODQ0CWZpbGU6VHJpbV8wLjkuMTdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xNwpacVlmYVZ4N2YzSFVybWo4ZklXNmJrZlFjcXkzQ0hkZ0ZUVmh5R2pMcVZIaDNyQ09Qa0t5Mm9wcEtjVlFkL21GcldibFdBMXNBRWxUcXN6eGFyMDlEdz09Cg==",
-      "sha256": "52be23be5ea3bb5c93e224d69f5c66cfc0cc1185be9e9f088265501d881ade91"
+      "url": "https://api.atomgit.com/api/v5/repos/xiaoxiaoxu1642/trim-tauri/releases/v0.9.18/attach_files/Trim_0.9.18_x64-setup.exe/download",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUbGYwT1dQeXlOaEQzckU2UXVoMml1TFZGb1Q0dDFWUVFuNVBLTGpIM0VnWUtPeFVsSUk1MDZsTEVFOFhSeTJ0TmVTVUpMVnJSZnNjUTB5aGljNVdMSTB2bkZKVFc4QndRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NjYyMzMyCWZpbGU6VHJpbV8wLjkuMThfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOS4xOApIczNnS0J0ZGp3bStYUmR3NWVRbFd6MEJibVZlYWk1OW84YW1BR3JMakRwaXo3ZXpXbjVpZGJNMFFlUHNwVlhTT25SS3ZHYW1TU0M2ZDc5TVlxaWRCdz09Cg==",
+      "sha256": "d3a802a22a9c26a0ca099bdf613d87c8945b79bcbeaa399148015beb90306953"
     }
   }
 }
